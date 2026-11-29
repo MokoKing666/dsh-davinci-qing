@@ -1,6 +1,6 @@
 {
   "server": "dsh-davinci-qing",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "slogan": "让青青住进你的dsh",
   "generated_by": "export_schema.py",
   "tool_count": 62,
@@ -14,7 +14,8 @@
       "annotations": {
         "read_only": false,
         "destructive": false,
-        "idempotent": true
+        "idempotent": true,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
@@ -40,7 +41,8 @@
       "annotations": {
         "read_only": true,
         "destructive": false,
-        "idempotent": true
+        "idempotent": true,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
@@ -72,20 +74,13 @@
       "annotations": {
         "read_only": true,
         "destructive": false,
-        "idempotent": true
+        "idempotent": true,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
           "open_page": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "可选：自检通过后把界面切到该页面（media/cut/edit/fusion/color/fairlight/deliver）。",
             "title": "Open Page"
           },
@@ -109,7 +104,8 @@
       "annotations": {
         "read_only": true,
         "destructive": false,
-        "idempotent": true
+        "idempotent": true,
+        "open_world": false
       },
       "input_schema": {
         "properties": {},
@@ -126,7 +122,8 @@
       "annotations": {
         "read_only": false,
         "destructive": true,
-        "idempotent": false
+        "idempotent": false,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
@@ -142,28 +139,12 @@
             "type": "string"
           },
           "source_bin": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "要处理的素材箱路径（默认整个 Master 根，递归）。",
             "title": "Source Bin"
           },
           "target_prefix": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "新素材箱的父路径，如 'Master/Imported'；留空则建在源素材箱下。",
             "title": "Target Prefix"
           },
@@ -190,7 +171,8 @@
       "annotations": {
         "read_only": false,
         "destructive": false,
-        "idempotent": false
+        "idempotent": false,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
@@ -200,31 +182,15 @@
             "type": "string"
           },
           "clip_names": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
             "description": "只导出这些素材；留空导出整个媒体池。",
             "title": "Clip Names"
           },
           "bin_path": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "只导出该素材箱下的素材（默认全池）。",
             "title": "Bin Path"
           }
@@ -245,7 +211,8 @@
       "annotations": {
         "read_only": false,
         "destructive": false,
-        "idempotent": false
+        "idempotent": false,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
@@ -255,15 +222,7 @@
             "type": "string"
           },
           "bin_path": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "目标素材箱路径，如 'Master/2026-03-15/A_Cam'；留空导入当前素材箱。",
             "title": "Bin Path"
           },
@@ -274,23 +233,15 @@
             "type": "boolean"
           },
           "kinds": {
-            "anyOf": [
-              {
-                "items": {
-                  "enum": [
-                    "video",
-                    "audio",
-                    "image"
-                  ],
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "items": {
+              "enum": [
+                "video",
+                "audio",
+                "image"
+              ],
+              "type": "string"
+            },
+            "type": "array",
             "description": "只导入这些类型；留空表示全部。",
             "title": "Kinds"
           },
@@ -325,7 +276,8 @@
       "annotations": {
         "read_only": true,
         "destructive": false,
-        "idempotent": true
+        "idempotent": true,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
@@ -359,7 +311,8 @@
       "annotations": {
         "read_only": false,
         "destructive": false,
-        "idempotent": false
+        "idempotent": false,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
@@ -369,15 +322,7 @@
             "type": "string"
           },
           "bin_path": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "子剪辑放入的素材箱路径；留空为当前素材箱。",
             "title": "Bin Path"
           },
@@ -420,7 +365,8 @@
       "annotations": {
         "read_only": true,
         "destructive": false,
-        "idempotent": true
+        "idempotent": true,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
@@ -460,7 +406,8 @@
       "annotations": {
         "read_only": true,
         "destructive": false,
-        "idempotent": true
+        "idempotent": true,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
@@ -470,15 +417,7 @@
             "type": "string"
           },
           "bin_path": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "限定素材箱路径；留空搜全池。",
             "title": "Bin Path"
           },
@@ -507,7 +446,8 @@
       "annotations": {
         "read_only": false,
         "destructive": true,
-        "idempotent": false
+        "idempotent": false,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
@@ -520,31 +460,15 @@
             "type": "object"
           },
           "clip_names": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
             "description": "要处理的素材名或文件路径；留空表示整个媒体池的所有素材。",
             "title": "Clip Names"
           },
           "bin_path": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "只处理该素材箱下的素材（默认全池递归）。",
             "title": "Bin Path"
           },
@@ -571,115 +495,71 @@
       "annotations": {
         "read_only": false,
         "destructive": false,
-        "idempotent": false
+        "idempotent": false,
+        "open_world": false
       },
       "input_schema": {
-        "$defs": {
-          "ClipPlacement": {
-            "description": "一条待放入时间线的片段指令。",
-            "properties": {
-              "clip_name": {
-                "description": "媒体池里的素材名或文件路径。",
-                "title": "Clip Name",
-                "type": "string"
-              },
-              "track_type": {
-                "default": "video",
-                "description": "放到哪类轨道。",
-                "enum": [
-                  "video",
-                  "audio"
-                ],
-                "title": "Track Type",
-                "type": "string"
-              },
-              "track_index": {
-                "default": 1,
-                "description": "轨道序号（1 基）。",
-                "maximum": 99,
-                "minimum": 1,
-                "title": "Track Index",
-                "type": "integer"
-              },
-              "record_frame": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "description": "插入位置的帧号；留空表示追加到该轨道末尾。给了就是精准插入，后面的片段会自动让位。",
-                "title": "Record Frame"
-              },
-              "start_frame": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "description": "源素材入点（帧），留空表示从素材开头取。",
-                "title": "Start Frame"
-              },
-              "end_frame": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "description": "源素材出点（帧），留空表示取到素材结尾。",
-                "title": "End Frame"
-              }
-            },
-            "required": [
-              "clip_name"
-            ],
-            "title": "ClipPlacement",
-            "type": "object"
-          }
-        },
         "properties": {
           "placements": {
             "description": "片段放置指令列表。",
             "items": {
-              "$ref": "#/$defs/ClipPlacement"
+              "description": "一条待放入时间线的片段指令。",
+              "properties": {
+                "clip_name": {
+                  "description": "媒体池里的素材名或文件路径。",
+                  "title": "Clip Name",
+                  "type": "string"
+                },
+                "track_type": {
+                  "default": "video",
+                  "description": "放到哪类轨道。",
+                  "enum": [
+                    "video",
+                    "audio"
+                  ],
+                  "title": "Track Type",
+                  "type": "string"
+                },
+                "track_index": {
+                  "default": 1,
+                  "description": "轨道序号（1 基）。",
+                  "maximum": 99,
+                  "minimum": 1,
+                  "title": "Track Index",
+                  "type": "integer"
+                },
+                "record_frame": {
+                  "type": "integer",
+                  "description": "插入位置的帧号；留空表示追加到该轨道末尾。给了就是精准插入，后面的片段会自动让位。",
+                  "title": "Record Frame"
+                },
+                "start_frame": {
+                  "type": "number",
+                  "description": "源素材入点（帧），留空表示从素材开头取。",
+                  "title": "Start Frame"
+                },
+                "end_frame": {
+                  "type": "number",
+                  "description": "源素材出点（帧），留空表示取到素材结尾。",
+                  "title": "End Frame"
+                }
+              },
+              "required": [
+                "clip_name"
+              ],
+              "title": "ClipPlacement",
+              "type": "object"
             },
             "title": "Placements",
             "type": "array"
           },
           "timeline_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "目标时间线名称；留空为当前时间线。",
             "title": "Timeline Name"
           },
           "bin_path": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "在这些素材箱里找素材（默认全池递归搜索）。",
             "title": "Bin Path"
           },
@@ -706,102 +586,82 @@
       "annotations": {
         "read_only": false,
         "destructive": false,
-        "idempotent": false
+        "idempotent": false,
+        "open_world": false
       },
       "input_schema": {
-        "$defs": {
-          "MarkerSpec": {
-            "description": "一个待添加的标记。",
-            "properties": {
-              "frame": {
-                "description": "标记所在帧号（时间线绝对帧）。",
-                "title": "Frame",
-                "type": "integer"
-              },
-              "color": {
-                "default": "Blue",
-                "description": "标记颜色（Resolve 的 16 种标记色之一）。",
-                "enum": [
-                  "Blue",
-                  "Cyan",
-                  "Green",
-                  "Yellow",
-                  "Red",
-                  "Pink",
-                  "Purple",
-                  "Fuchsia",
-                  "Rose",
-                  "Lavender",
-                  "Sky",
-                  "Mint",
-                  "Lemon",
-                  "Sand",
-                  "Cocoa",
-                  "Cream"
-                ],
-                "title": "Color",
-                "type": "string"
-              },
-              "name": {
-                "default": "",
-                "description": "标记标题（会显示在时间线标记气泡上）。",
-                "title": "Name",
-                "type": "string"
-              },
-              "note": {
-                "default": "",
-                "description": "备注文字，适合写审片意见 / 卡点说明。",
-                "title": "Note",
-                "type": "string"
-              },
-              "duration": {
-                "default": 1,
-                "description": "标记持续帧数，默认 1 帧。",
-                "maximum": 100000,
-                "minimum": 1,
-                "title": "Duration",
-                "type": "integer"
-              },
-              "custom_data": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "description": "自定义数据（不在界面显示，可放机器可读的 JSON）。",
-                "title": "Custom Data"
-              }
-            },
-            "required": [
-              "frame"
-            ],
-            "title": "MarkerSpec",
-            "type": "object"
-          }
-        },
         "properties": {
           "markers": {
             "description": "要添加的标记列表。",
             "items": {
-              "$ref": "#/$defs/MarkerSpec"
+              "description": "一个待添加的标记。",
+              "properties": {
+                "frame": {
+                  "description": "标记所在帧号（时间线绝对帧）。",
+                  "title": "Frame",
+                  "type": "integer"
+                },
+                "color": {
+                  "default": "Blue",
+                  "description": "标记颜色（Resolve 的 16 种标记色之一）。",
+                  "enum": [
+                    "Blue",
+                    "Cyan",
+                    "Green",
+                    "Yellow",
+                    "Red",
+                    "Pink",
+                    "Purple",
+                    "Fuchsia",
+                    "Rose",
+                    "Lavender",
+                    "Sky",
+                    "Mint",
+                    "Lemon",
+                    "Sand",
+                    "Cocoa",
+                    "Cream"
+                  ],
+                  "title": "Color",
+                  "type": "string"
+                },
+                "name": {
+                  "default": "",
+                  "description": "标记标题（会显示在时间线标记气泡上）。",
+                  "title": "Name",
+                  "type": "string"
+                },
+                "note": {
+                  "default": "",
+                  "description": "备注文字，适合写审片意见 / 卡点说明。",
+                  "title": "Note",
+                  "type": "string"
+                },
+                "duration": {
+                  "default": 1,
+                  "description": "标记持续帧数，默认 1 帧。",
+                  "maximum": 100000,
+                  "minimum": 1,
+                  "title": "Duration",
+                  "type": "integer"
+                },
+                "custom_data": {
+                  "type": "string",
+                  "description": "自定义数据（不在界面显示，可放机器可读的 JSON）。",
+                  "title": "Custom Data"
+                }
+              },
+              "required": [
+                "frame"
+              ],
+              "title": "MarkerSpec",
+              "type": "object"
             },
             "title": "Markers",
             "type": "array"
           },
           "timeline_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "时间线名称；留空为当前时间线。",
             "title": "Timeline Name"
           },
@@ -812,15 +672,7 @@
             "type": "boolean"
           },
           "clear_color_first": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "可选：先删除该颜色的所有现有多标记（如 'Red'），避免重复标记。",
             "title": "Clear Color First"
           }
@@ -841,7 +693,8 @@
       "annotations": {
         "read_only": false,
         "destructive": false,
-        "idempotent": false
+        "idempotent": false,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
@@ -886,15 +739,7 @@
             "type": "boolean"
           },
           "bin_path": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "配合 from_media_pool：改用该素材箱下的全部素材（按名称排序）建时间线。",
             "title": "Bin Path"
           }
@@ -915,7 +760,8 @@
       "annotations": {
         "read_only": false,
         "destructive": true,
-        "idempotent": false
+        "idempotent": false,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
@@ -954,15 +800,7 @@
             "type": "boolean"
           },
           "timeline_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "时间线名称；留空为当前时间线。",
             "title": "Timeline Name"
           },
@@ -992,7 +830,8 @@
       "annotations": {
         "read_only": false,
         "destructive": true,
-        "idempotent": false
+        "idempotent": false,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
@@ -1008,15 +847,7 @@
             "type": "string"
           },
           "color": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "by_color 模式必填：标记颜色，取 MarkerColor 的 16 色之一（Blue/Cyan/Green/Yellow/Red/Pink/Purple/Fuchsia/Rose/Lavender/Sky/Mint/Lemon/Sand/Cocoa/Cream）；传 all 会删除全部标记。",
             "title": "Color"
           },
@@ -1030,28 +861,12 @@
             "type": "array"
           },
           "custom_data": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "by_custom_data 模式必填：标记的 customData 字符串（精确匹配）。",
             "title": "Custom Data"
           },
           "timeline_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "时间线名称；留空为当前时间线。",
             "title": "Timeline Name"
           },
@@ -1081,7 +896,8 @@
       "annotations": {
         "read_only": false,
         "destructive": false,
-        "idempotent": false
+        "idempotent": false,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
@@ -1130,15 +946,7 @@
             "type": "string"
           },
           "timeline_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "时间线名称；留空为当前时间线。",
             "title": "Timeline Name"
           }
@@ -1159,20 +967,13 @@
       "annotations": {
         "read_only": true,
         "destructive": false,
-        "idempotent": true
+        "idempotent": true,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
           "item_index": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "integer",
             "description": "片段在该轨道上的序号（从 0 开始）；留空则取播放头所在片段。",
             "title": "Item Index"
           },
@@ -1196,15 +997,7 @@
             "type": "integer"
           },
           "timeline_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "时间线名称；留空为当前时间线。",
             "title": "Timeline Name"
           }
@@ -1222,80 +1015,52 @@
       "annotations": {
         "read_only": false,
         "destructive": false,
-        "idempotent": false
+        "idempotent": false,
+        "open_world": false
       },
       "input_schema": {
-        "$defs": {
-          "SubtitleCueSpec": {
-            "description": "直接给文字的字幕条目（不想准备 SRT 文件时用）。",
-            "properties": {
-              "text": {
-                "description": "字幕文字（可含换行）。",
-                "title": "Text",
-                "type": "string"
-              },
-              "start_seconds": {
-                "description": "起始时间（秒）。",
-                "minimum": 0,
-                "title": "Start Seconds",
-                "type": "number"
-              },
-              "end_seconds": {
-                "description": "结束时间（秒），必须大于起始时间。",
-                "minimum": 0,
-                "title": "End Seconds",
-                "type": "number"
-              }
-            },
-            "required": [
-              "text",
-              "start_seconds",
-              "end_seconds"
-            ],
-            "title": "SubtitleCueSpec",
-            "type": "object"
-          }
-        },
         "properties": {
           "srt_path": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "SRT 文件绝对路径；与 cues 二选一。",
             "title": "Srt Path"
           },
           "cues": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/$defs/SubtitleCueSpec"
+            "items": {
+              "description": "直接给文字的字幕条目（不想准备 SRT 文件时用）。",
+              "properties": {
+                "text": {
+                  "description": "字幕文字（可含换行）。",
+                  "title": "Text",
+                  "type": "string"
                 },
-                "type": "array"
+                "start_seconds": {
+                  "description": "起始时间（秒）。",
+                  "minimum": 0,
+                  "title": "Start Seconds",
+                  "type": "number"
+                },
+                "end_seconds": {
+                  "description": "结束时间（秒），必须大于起始时间。",
+                  "minimum": 0,
+                  "title": "End Seconds",
+                  "type": "number"
+                }
               },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+              "required": [
+                "text",
+                "start_seconds",
+                "end_seconds"
+              ],
+              "title": "SubtitleCueSpec",
+              "type": "object"
+            },
+            "type": "array",
             "description": "直接给字幕条目（秒为单位）；会生成临时 SRT 再导入。",
             "title": "Cues"
           },
           "timeline_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "目标时间线名称；留空为当前时间线。",
             "title": "Timeline Name"
           },
@@ -1327,20 +1092,13 @@
       "annotations": {
         "read_only": true,
         "destructive": false,
-        "idempotent": true
+        "idempotent": true,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
           "timeline_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "时间线名称；留空为当前时间线。",
             "title": "Timeline Name"
           },
@@ -1378,7 +1136,8 @@
       "annotations": {
         "read_only": false,
         "destructive": false,
-        "idempotent": false
+        "idempotent": false,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
@@ -1394,30 +1153,14 @@
             "type": "string"
           },
           "mark_in": {
-            "anyOf": [
-              {
-                "minimum": 0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "minimum": 0,
+            "type": "integer",
             "description": "set 时必填：入点帧号（时间线绝对帧）。",
             "title": "Mark In"
           },
           "mark_out": {
-            "anyOf": [
-              {
-                "minimum": 0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "minimum": 0,
+            "type": "integer",
             "description": "set 时必填：出点帧号，必须大于入点。",
             "title": "Mark Out"
           },
@@ -1433,15 +1176,7 @@
             "type": "string"
           },
           "timeline_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "时间线名称；留空为当前时间线。",
             "title": "Timeline Name"
           }
@@ -1459,33 +1194,18 @@
       "annotations": {
         "read_only": true,
         "destructive": false,
-        "idempotent": true
+        "idempotent": true,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
           "timeline_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "时间线名称；留空为当前时间线。",
             "title": "Timeline Name"
           },
           "color": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "只看该颜色的标记。",
             "title": "Color"
           }
@@ -1503,324 +1223,135 @@
       "annotations": {
         "read_only": false,
         "destructive": true,
-        "idempotent": false
+        "idempotent": false,
+        "open_world": false
       },
       "input_schema": {
-        "$defs": {
-          "PropertyPatch": {
-            "description": "一批片段属性覆盖值。",
+        "properties": {
+          "properties": {
+            "description": "要写入的属性（只填要改的字段，其余留空）。",
             "properties": {
               "ZoomX": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
+                "type": "number",
                 "description": "水平缩放，1.0 = 原始大小，取值 0.0–100.0",
                 "title": "Zoomx"
               },
               "ZoomY": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
+                "type": "number",
                 "description": "垂直缩放，1.0 = 原始大小，取值 0.0–100.0",
                 "title": "Zoomy"
               },
               "ZoomGang": {
-                "anyOf": [
-                  {
-                    "type": "boolean"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
+                "type": "boolean",
                 "description": "是否联动 X/Y 缩放",
                 "title": "Zoomgang"
               },
               "Pan": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
+                "type": "number",
                 "description": "水平位移，单位像素（-4×宽 ~ 4×宽）",
                 "title": "Pan"
               },
               "Tilt": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
+                "type": "number",
                 "description": "垂直位移，单位像素（-4×高 ~ 4×高）",
                 "title": "Tilt"
               },
               "RotationAngle": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
+                "type": "number",
                 "description": "旋转角度（度），-360 ~ 360",
                 "title": "Rotationangle"
               },
               "AnchorPointX": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
+                "type": "number",
                 "description": "锚点 X（像素）",
                 "title": "Anchorpointx"
               },
               "AnchorPointY": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
+                "type": "number",
                 "description": "锚点 Y（像素）",
                 "title": "Anchorpointy"
               },
               "CropLeft": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
+                "type": "number",
                 "description": "左裁切（像素）",
                 "title": "Cropleft"
               },
               "CropRight": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
+                "type": "number",
                 "description": "右裁切（像素）",
                 "title": "Cropright"
               },
               "CropTop": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
+                "type": "number",
                 "description": "上裁切（像素）",
                 "title": "Croptop"
               },
               "CropBottom": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
+                "type": "number",
                 "description": "下裁切（像素）",
                 "title": "Cropbottom"
               },
               "CropSoftness": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
+                "type": "number",
                 "description": "裁切边缘羽化，-100 ~ 100",
                 "title": "Cropsoftness"
               },
               "CropRetain": {
-                "anyOf": [
-                  {
-                    "type": "boolean"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
+                "type": "boolean",
                 "description": "保留图像位置",
                 "title": "Cropretain"
               },
               "DynamicZoomEnabled": {
-                "anyOf": [
-                  {
-                    "type": "boolean"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
+                "type": "boolean",
                 "description": "开启动态缩放（推/拉镜头）",
                 "title": "Dynamiczoomenabled"
               },
               "DynamicZoomEase": {
-                "anyOf": [
-                  {
-                    "maximum": 3,
-                    "minimum": 0,
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
+                "maximum": 3,
+                "minimum": 0,
+                "type": "integer",
                 "description": "动态缩放缓动：0 线性 / 1 缓入 / 2 缓出 / 3 缓入缓出",
                 "title": "Dynamiczoomease"
               },
               "Opacity": {
-                "anyOf": [
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
+                "type": "number",
                 "description": "不透明度 0–100",
                 "title": "Opacity"
               },
               "TransformEnabled": {
-                "anyOf": [
-                  {
-                    "type": "boolean"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
+                "type": "boolean",
                 "description": "启用变换区间",
                 "title": "Transformenabled"
               },
               "CroppingEnabled": {
-                "anyOf": [
-                  {
-                    "type": "boolean"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
+                "type": "boolean",
                 "description": "启用裁切区间",
                 "title": "Croppingenabled"
               },
               "CompositeEnabled": {
-                "anyOf": [
-                  {
-                    "type": "boolean"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
+                "type": "boolean",
                 "description": "启用合成区间",
                 "title": "Compositeenabled"
               },
               "FlipX": {
-                "anyOf": [
-                  {
-                    "type": "boolean"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
+                "type": "boolean",
                 "description": "水平翻转",
                 "title": "Flipx"
               },
               "FlipY": {
-                "anyOf": [
-                  {
-                    "type": "boolean"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
+                "type": "boolean",
                 "description": "垂直翻转",
                 "title": "Flipy"
               }
             },
             "title": "PropertyPatch",
             "type": "object"
-          }
-        },
-        "properties": {
-          "properties": {
-            "$ref": "#/$defs/PropertyPatch",
-            "description": "要写入的属性（只填要改的字段，其余留空）。"
           },
           "item_indexes": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "integer"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
             "description": "片段序号列表（0 基，按轨道上起始帧排序）；留空表示整条轨道。",
             "title": "Item Indexes"
           },
@@ -1849,15 +1380,7 @@
             "type": "boolean"
           },
           "timeline_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "时间线名称；留空为当前时间线。",
             "title": "Timeline Name"
           },
@@ -1890,7 +1413,8 @@
       "annotations": {
         "read_only": false,
         "destructive": false,
-        "idempotent": false
+        "idempotent": false,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
@@ -1912,54 +1436,22 @@
             "type": "integer"
           },
           "locked": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "boolean",
             "description": "锁定状态；留空表示不改。",
             "title": "Locked"
           },
           "enabled": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "boolean",
             "description": "启用（显示）状态；留空表示不改。",
             "title": "Enabled"
           },
           "name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "新的轨道名；留空表示不改。",
             "title": "Name"
           },
           "timeline_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "时间线名称；留空为当前时间线。",
             "title": "Timeline Name"
           }
@@ -1981,7 +1473,8 @@
       "annotations": {
         "read_only": false,
         "destructive": true,
-        "idempotent": false
+        "idempotent": false,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
@@ -2003,28 +1496,12 @@
             "type": "string"
           },
           "clip_color": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "scope=clip_group 时必填，如 'Orange'。",
             "title": "Clip Color"
           },
           "item_index": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "integer",
             "description": "scope=item_index 时的片段序号（0 基，视频轨道 1）。",
             "title": "Item Index"
           },
@@ -2057,15 +1534,7 @@
             "type": "string"
           },
           "timeline_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "时间线名称；留空为当前时间线。",
             "title": "Timeline Name"
           },
@@ -2098,49 +1567,26 @@
       "annotations": {
         "read_only": false,
         "destructive": true,
-        "idempotent": false
+        "idempotent": false,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
           "source_item_index": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "integer",
             "description": "源片段序号（0 基，视频轨道 1）；留空取播放头所在片段。",
             "title": "Source Item Index"
           },
           "target_item_indexes": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "integer"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
             "description": "目标片段序号列表（0 基，视频轨道 1）；留空配合 whole_timeline 使用。",
             "title": "Target Item Indexes"
           },
           "timeline_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "时间线名称；留空为当前时间线。",
             "title": "Timeline Name"
           },
@@ -2151,15 +1597,7 @@
             "type": "boolean"
           },
           "clip_color": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "只复制给带该颜色标签的片段（如 'Blue'）。",
             "title": "Clip Color"
           },
@@ -2189,7 +1627,8 @@
       "annotations": {
         "read_only": false,
         "destructive": false,
-        "idempotent": false
+        "idempotent": false,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
@@ -2210,15 +1649,7 @@
             "type": "string"
           },
           "out_dir": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "导出目录；留空用临时目录。",
             "title": "Out Dir"
           },
@@ -2237,15 +1668,7 @@
             "type": "integer"
           },
           "timeline_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "时间线名称；留空为当前时间线。",
             "title": "Timeline Name"
           },
@@ -2279,20 +1702,13 @@
       "annotations": {
         "read_only": true,
         "destructive": false,
-        "idempotent": true
+        "idempotent": true,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
           "item_index": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "integer",
             "description": "片段在该轨道上的序号（0 基）；留空取播放头所在片段。",
             "title": "Item Index"
           },
@@ -2305,15 +1721,7 @@
             "type": "integer"
           },
           "timeline_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "时间线名称；留空为当前时间线。",
             "title": "Timeline Name"
           },
@@ -2362,7 +1770,8 @@
       "annotations": {
         "read_only": false,
         "destructive": false,
-        "idempotent": false
+        "idempotent": false,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
@@ -2374,54 +1783,22 @@
             "type": "string"
           },
           "node_index": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "integer",
             "description": "节点序号（1 基）。给了 node_label 时忽略；两者都不给则报错。",
             "title": "Node Index"
           },
           "node_label": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "要改名的现有节点标签（用于定位，不是新名字）。",
             "title": "Node Label"
           },
           "color": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "节点色标（如 'Orange' / 'Blue' / '' 表示清除）。留空表示不改色标。",
             "title": "Color"
           },
           "item_index": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "integer",
             "description": "片段序号（0 基）；留空取播放头所在片段。",
             "title": "Item Index"
           },
@@ -2434,15 +1811,7 @@
             "type": "integer"
           },
           "timeline_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "时间线名称；留空为当前时间线。",
             "title": "Timeline Name"
           }
@@ -2463,7 +1832,8 @@
       "annotations": {
         "read_only": false,
         "destructive": true,
-        "idempotent": false
+        "idempotent": false,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
@@ -2473,41 +1843,18 @@
             "type": "string"
           },
           "node_index": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "integer",
             "default": 1,
             "description": "目标节点序号（1 基，1..节点总数）。给了 node_label 时忽略。",
             "title": "Node Index"
           },
           "node_label": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "目标节点标签（推荐）。节点序号在删除节点后会重排，标签才是稳定键。",
             "title": "Node Label"
           },
           "item_index": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "integer",
             "description": "片段序号（0 基）；留空取播放头所在片段。whole_timeline 为真时忽略。",
             "title": "Item Index"
           },
@@ -2520,15 +1867,7 @@
             "type": "integer"
           },
           "timeline_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "时间线名称；留空为当前时间线。",
             "title": "Timeline Name"
           },
@@ -2539,15 +1878,7 @@
             "type": "boolean"
           },
           "clip_color": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "只对带该颜色标签的片段生效（如 'Orange'）；留空表示不看标签。",
             "title": "Clip Color"
           },
@@ -2580,7 +1911,8 @@
       "annotations": {
         "read_only": false,
         "destructive": true,
-        "idempotent": false
+        "idempotent": false,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
@@ -2590,41 +1922,18 @@
             "type": "boolean"
           },
           "node_index": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
+            "type": "integer",
             "default": 1,
             "description": "节点序号（1 基）。给了 node_label 时忽略。",
             "title": "Node Index"
           },
           "node_label": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "目标节点标签（推荐）。节点序号在删除节点后会重排，标签才是稳定键。",
             "title": "Node Label"
           },
           "item_index": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "integer",
             "description": "片段序号（0 基）；留空取播放头所在片段。",
             "title": "Item Index"
           },
@@ -2637,15 +1946,7 @@
             "type": "integer"
           },
           "timeline_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "时间线名称；留空为当前时间线。",
             "title": "Timeline Name"
           },
@@ -2672,64 +1973,10 @@
       "annotations": {
         "read_only": false,
         "destructive": true,
-        "idempotent": false
+        "idempotent": false,
+        "open_world": false
       },
       "input_schema": {
-        "$defs": {
-          "FusionInputSpec": {
-            "description": "要写入的 Fusion 输入。",
-            "properties": {
-              "name": {
-                "description": "输入名（如 StyledText / Size / Center）。",
-                "title": "Name",
-                "type": "string"
-              },
-              "value": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "boolean"
-                  },
-                  {
-                    "additionalProperties": {
-                      "type": "number"
-                    },
-                    "type": "object"
-                  }
-                ],
-                "description": "输入值。文本用字符串；数值用数字；Center 这类点坐标用 {\"1\": x, \"2\": y}。",
-                "title": "Value"
-              },
-              "time": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "description": "给关键帧时的时间（帧）；留空表示静态值。",
-                "title": "Time"
-              }
-            },
-            "required": [
-              "name",
-              "value"
-            ],
-            "title": "FusionInputSpec",
-            "type": "object"
-          }
-        },
         "properties": {
           "tool_type": {
             "description": "Fusion 节点类型，见工具描述里的白名单。",
@@ -2737,44 +1984,62 @@
             "type": "string"
           },
           "inputs": {
-            "anyOf": [
-              {
-                "items": {
-                  "$ref": "#/$defs/FusionInputSpec"
+            "items": {
+              "description": "要写入的 Fusion 输入。",
+              "properties": {
+                "name": {
+                  "description": "输入名（如 StyledText / Size / Center）。",
+                  "title": "Name",
+                  "type": "string"
                 },
-                "type": "array"
+                "value": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "additionalProperties": {
+                        "type": "number"
+                      },
+                      "type": "object"
+                    }
+                  ],
+                  "description": "输入值。文本用字符串；数值用数字；Center 这类点坐标用 {\"1\": x, \"2\": y}。",
+                  "title": "Value"
+                },
+                "time": {
+                  "type": "integer",
+                  "description": "给关键帧时的时间（帧）；留空表示静态值。",
+                  "title": "Time"
+                }
               },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+              "required": [
+                "name",
+                "value"
+              ],
+              "title": "FusionInputSpec",
+              "type": "object"
+            },
+            "type": "array",
             "description": "要同时写入的输入值，如 StyledText / Size / Center。",
             "title": "Inputs"
           },
           "item_index": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "integer",
             "description": "片段序号（0 基）；留空取播放头所在片段。",
             "title": "Item Index"
           },
           "comp_index": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "integer",
             "description": "合成序号（1 基）；留空用第一个。",
             "title": "Comp Index"
           },
@@ -2785,15 +2050,7 @@
             "type": "boolean"
           },
           "timeline_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "时间线名称；留空为当前时间线。",
             "title": "Timeline Name"
           },
@@ -2820,33 +2077,18 @@
       "annotations": {
         "read_only": true,
         "destructive": false,
-        "idempotent": true
+        "idempotent": true,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
           "item_index": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "integer",
             "description": "片段序号（0 基，视频轨道 1）；留空取播放头所在片段。",
             "title": "Item Index"
           },
           "timeline_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "时间线名称；留空为当前时间线。",
             "title": "Timeline Name"
           }
@@ -2864,64 +2106,10 @@
       "annotations": {
         "read_only": false,
         "destructive": true,
-        "idempotent": false
+        "idempotent": false,
+        "open_world": false
       },
       "input_schema": {
-        "$defs": {
-          "FusionInputSpec": {
-            "description": "要写入的 Fusion 输入。",
-            "properties": {
-              "name": {
-                "description": "输入名（如 StyledText / Size / Center）。",
-                "title": "Name",
-                "type": "string"
-              },
-              "value": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "number"
-                  },
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "boolean"
-                  },
-                  {
-                    "additionalProperties": {
-                      "type": "number"
-                    },
-                    "type": "object"
-                  }
-                ],
-                "description": "输入值。文本用字符串；数值用数字；Center 这类点坐标用 {\"1\": x, \"2\": y}。",
-                "title": "Value"
-              },
-              "time": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "description": "给关键帧时的时间（帧）；留空表示静态值。",
-                "title": "Time"
-              }
-            },
-            "required": [
-              "name",
-              "value"
-            ],
-            "title": "FusionInputSpec",
-            "type": "object"
-          }
-        },
         "properties": {
           "tool_name": {
             "description": "节点名，如 'TextPlus1'（可用 qing_fusion_inspect 查）。",
@@ -2931,47 +2119,65 @@
           "inputs": {
             "description": "要写入的输入列表。",
             "items": {
-              "$ref": "#/$defs/FusionInputSpec"
+              "description": "要写入的 Fusion 输入。",
+              "properties": {
+                "name": {
+                  "description": "输入名（如 StyledText / Size / Center）。",
+                  "title": "Name",
+                  "type": "string"
+                },
+                "value": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "additionalProperties": {
+                        "type": "number"
+                      },
+                      "type": "object"
+                    }
+                  ],
+                  "description": "输入值。文本用字符串；数值用数字；Center 这类点坐标用 {\"1\": x, \"2\": y}。",
+                  "title": "Value"
+                },
+                "time": {
+                  "type": "integer",
+                  "description": "给关键帧时的时间（帧）；留空表示静态值。",
+                  "title": "Time"
+                }
+              },
+              "required": [
+                "name",
+                "value"
+              ],
+              "title": "FusionInputSpec",
+              "type": "object"
             },
             "title": "Inputs",
             "type": "array"
           },
           "item_index": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "integer",
             "description": "片段序号（0 基）；留空取播放头所在片段。",
             "title": "Item Index"
           },
           "comp_index": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "integer",
             "description": "合成序号（1 基）；留空用第一个。",
             "title": "Comp Index"
           },
           "timeline_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "时间线名称；留空为当前时间线。",
             "title": "Timeline Name"
           },
@@ -2999,23 +2205,16 @@
       "annotations": {
         "read_only": false,
         "destructive": true,
-        "idempotent": false
+        "idempotent": false,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
           "job_ids": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
             "description": "要删除的任务 id；留空清空整个队列。",
             "title": "Job Ids"
           }
@@ -3033,20 +2232,13 @@
       "annotations": {
         "read_only": true,
         "destructive": false,
-        "idempotent": true
+        "idempotent": true,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
           "format_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "要细查的格式名（如 MP4 / QuickTime）；留空只列格式清单与当前选择。",
             "title": "Format Name"
           },
@@ -3070,7 +2262,8 @@
       "annotations": {
         "read_only": true,
         "destructive": false,
-        "idempotent": true
+        "idempotent": true,
+        "open_world": false
       },
       "input_schema": {
         "properties": {},
@@ -3087,7 +2280,8 @@
       "annotations": {
         "read_only": true,
         "destructive": false,
-        "idempotent": true
+        "idempotent": true,
+        "open_world": false
       },
       "input_schema": {
         "properties": {},
@@ -3104,104 +2298,49 @@
       "annotations": {
         "read_only": false,
         "destructive": false,
-        "idempotent": false
+        "idempotent": false,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
           "target_dir": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "输出目录（绝对路径；不存在会自动创建）。",
             "title": "Target Dir"
           },
           "custom_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "输出文件名（不含扩展名）。",
             "title": "Custom Name"
           },
           "format_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "渲染格式名（见 qing_deliver_formats，如 MP4 / QuickTime）。",
             "title": "Format Name"
           },
           "codec": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "编码名（见 qing_deliver_formats 返回的 codecs 值，如 H264）。",
             "title": "Codec"
           },
           "width": {
-            "anyOf": [
-              {
-                "maximum": 16384,
-                "minimum": 16,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "maximum": 16384,
+            "minimum": 16,
+            "type": "integer",
             "description": "输出宽度（像素）。",
             "title": "Width"
           },
           "height": {
-            "anyOf": [
-              {
-                "maximum": 16384,
-                "minimum": 16,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "maximum": 16384,
+            "minimum": 16,
+            "type": "integer",
             "description": "输出高度（像素）。",
             "title": "Height"
           },
           "frame_rate": {
-            "anyOf": [
-              {
-                "exclusiveMinimum": 0,
-                "maximum": 240,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "exclusiveMinimum": 0,
+            "maximum": 240,
+            "type": "number",
             "description": "输出帧率（如 24 / 25 / 29.97）。",
             "title": "Frame Rate"
           },
@@ -3219,9 +2358,6 @@
                   "Best"
                 ],
                 "type": "string"
-              },
-              {
-                "type": "null"
               }
             ],
             "default": null,
@@ -3229,225 +2365,97 @@
             "title": "Video Quality"
           },
           "export_video": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "boolean",
             "description": "是否导出视频。",
             "title": "Export Video"
           },
           "export_audio": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "boolean",
             "description": "是否导出音频。",
             "title": "Export Audio"
           },
           "color_space_tag": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "色彩空间标签（如 Rec.709 / Rec.2020 HLG A）。",
             "title": "Color Space Tag"
           },
           "gamma_tag": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "Gamma 标签（如 Gamma 2.4 / ST2084）。",
             "title": "Gamma Tag"
           },
           "export_alpha": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "boolean",
             "description": "是否带 alpha 通道（仅支持的编码有效）。",
             "title": "Export Alpha"
           },
           "alpha_mode": {
-            "anyOf": [
-              {
-                "enum": [
-                  "premultiplied",
-                  "straight"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "enum": [
+              "premultiplied",
+              "straight"
             ],
-            "default": null,
+            "type": "string",
             "description": "alpha 模式：premultiplied（预乘）或 straight（直通）。",
             "title": "Alpha Mode"
           },
           "encoding_profile": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "编码 profile（如 High / Main10）。",
             "title": "Encoding Profile"
           },
           "pixel_aspect_ratio": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "像素宽高比（如 Square）。",
             "title": "Pixel Aspect Ratio"
           },
           "select_all_frames": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "boolean",
             "description": "是否渲染整条时间线（true 会忽略入出点）。",
             "title": "Select All Frames"
           },
           "mark_in": {
-            "anyOf": [
-              {
-                "minimum": 0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "minimum": 0,
+            "type": "integer",
             "description": "渲染入点（帧）。",
             "title": "Mark In"
           },
           "mark_out": {
-            "anyOf": [
-              {
-                "minimum": 0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "minimum": 0,
+            "type": "integer",
             "description": "渲染出点（帧）。",
             "title": "Mark Out"
           },
           "use_unique_filenames": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "boolean",
             "description": "同名时是否自动改文件名（防覆盖）。",
             "title": "Use Unique Filenames"
           },
           "unique_filename_style": {
-            "anyOf": [
-              {
-                "enum": [
-                  "prefix",
-                  "suffix"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "enum": [
+              "prefix",
+              "suffix"
             ],
-            "default": null,
+            "type": "string",
             "description": "自动改名时加前缀还是后缀。",
             "title": "Unique Filename Style"
           },
           "export_subtitle": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "boolean",
             "description": "是否导出字幕。",
             "title": "Export Subtitle"
           },
           "subtitle_format": {
-            "anyOf": [
-              {
-                "enum": [
-                  "BurnIn",
-                  "EmbeddedCaptions",
-                  "SeparateFile"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "enum": [
+              "BurnIn",
+              "EmbeddedCaptions",
+              "SeparateFile"
             ],
-            "default": null,
+            "type": "string",
             "description": "字幕方式：烧录 / 嵌入字幕轨 / 单独文件。",
             "title": "Subtitle Format"
           },
           "use_full_extents": {
-            "anyOf": [
-              {
-                "type": "boolean"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "boolean",
             "description": "是否渲染完整画面范围（不按空白裁切）。",
             "title": "Use Full Extents"
           },
@@ -3471,143 +2479,91 @@
       "annotations": {
         "read_only": false,
         "destructive": false,
-        "idempotent": false
+        "idempotent": false,
+        "open_world": false
       },
       "input_schema": {
-        "$defs": {
-          "RenderJobSpec": {
-            "description": "一条渲染任务的设置。",
-            "properties": {
-              "target_dir": {
-                "description": "输出目录（绝对路径，不存在会自动创建）。",
-                "title": "Target Dir",
-                "type": "string"
-              },
-              "filename": {
-                "default": "",
-                "description": "自定义输出文件名（不含扩展名）。留空用 Resolve 默认命名。",
-                "title": "Filename",
-                "type": "string"
-              },
-              "preset": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "description": "渲染预设名（来自 qing_deliver_list_presets）。",
-                "title": "Preset"
-              },
-              "timeline_name": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "description": "要渲染的时间线名称；留空为当前时间线。",
-                "title": "Timeline Name"
-              },
-              "mark_in": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "description": "只渲染该入点之后（帧）。留空渲染全片。",
-                "title": "Mark In"
-              },
-              "mark_out": {
-                "anyOf": [
-                  {
-                    "type": "integer"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "description": "只渲染到该出点（帧）。",
-                "title": "Mark Out"
-              },
-              "export_video": {
-                "default": true,
-                "description": "是否导出视频。",
-                "title": "Export Video",
-                "type": "boolean"
-              },
-              "export_audio": {
-                "default": true,
-                "description": "是否导出音频。",
-                "title": "Export Audio",
-                "type": "boolean"
-              },
-              "export_subtitle": {
-                "anyOf": [
-                  {
-                    "type": "boolean"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "description": "是否导出字幕（需 v19.1+）。true/false 对应 BurnIn/EmbeddedCaptions 之外的单独文件。",
-                "title": "Export Subtitle"
-              },
-              "subtitle_format": {
-                "anyOf": [
-                  {
-                    "enum": [
-                      "BurnIn",
-                      "EmbeddedCaptions",
-                      "SeparateFile"
-                    ],
-                    "type": "string"
-                  },
-                  {
-                    "type": "null"
-                  }
-                ],
-                "default": null,
-                "description": "字幕嵌入方式（配合 export_subtitle 使用）。",
-                "title": "Subtitle Format"
-              },
-              "on_existing": {
-                "default": "overwrite",
-                "description": "输出目录里已有同名文件时怎么办（Resolve 默认会静默覆盖、不报错）：overwrite 直接覆盖；unique 让 Resolve 自动加后缀另起新名；fail 在入队前就报错停下。",
-                "enum": [
-                  "overwrite",
-                  "unique",
-                  "fail"
-                ],
-                "title": "On Existing",
-                "type": "string"
-              }
-            },
-            "required": [
-              "target_dir"
-            ],
-            "title": "RenderJobSpec",
-            "type": "object"
-          }
-        },
         "properties": {
           "jobs": {
             "description": "要加入队列的渲染任务列表。",
             "items": {
-              "$ref": "#/$defs/RenderJobSpec"
+              "description": "一条渲染任务的设置。",
+              "properties": {
+                "target_dir": {
+                  "description": "输出目录（绝对路径，不存在会自动创建）。",
+                  "title": "Target Dir",
+                  "type": "string"
+                },
+                "filename": {
+                  "default": "",
+                  "description": "自定义输出文件名（不含扩展名）。留空用 Resolve 默认命名。",
+                  "title": "Filename",
+                  "type": "string"
+                },
+                "preset": {
+                  "type": "string",
+                  "description": "渲染预设名（来自 qing_deliver_list_presets）。",
+                  "title": "Preset"
+                },
+                "timeline_name": {
+                  "type": "string",
+                  "description": "要渲染的时间线名称；留空为当前时间线。",
+                  "title": "Timeline Name"
+                },
+                "mark_in": {
+                  "type": "integer",
+                  "description": "只渲染该入点之后（帧）。留空渲染全片。",
+                  "title": "Mark In"
+                },
+                "mark_out": {
+                  "type": "integer",
+                  "description": "只渲染到该出点（帧）。",
+                  "title": "Mark Out"
+                },
+                "export_video": {
+                  "default": true,
+                  "description": "是否导出视频。",
+                  "title": "Export Video",
+                  "type": "boolean"
+                },
+                "export_audio": {
+                  "default": true,
+                  "description": "是否导出音频。",
+                  "title": "Export Audio",
+                  "type": "boolean"
+                },
+                "export_subtitle": {
+                  "type": "boolean",
+                  "description": "是否导出字幕（需 v19.1+）。true/false 对应 BurnIn/EmbeddedCaptions 之外的单独文件。",
+                  "title": "Export Subtitle"
+                },
+                "subtitle_format": {
+                  "enum": [
+                    "BurnIn",
+                    "EmbeddedCaptions",
+                    "SeparateFile"
+                  ],
+                  "type": "string",
+                  "description": "字幕嵌入方式（配合 export_subtitle 使用）。",
+                  "title": "Subtitle Format"
+                },
+                "on_existing": {
+                  "default": "overwrite",
+                  "description": "输出目录里已有同名文件时怎么办（Resolve 默认会静默覆盖、不报错）：overwrite 直接覆盖；unique 让 Resolve 自动加后缀另起新名；fail 在入队前就报错停下。",
+                  "enum": [
+                    "overwrite",
+                    "unique",
+                    "fail"
+                  ],
+                  "title": "On Existing",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "target_dir"
+              ],
+              "title": "RenderJobSpec",
+              "type": "object"
             },
             "title": "Jobs",
             "type": "array"
@@ -3619,15 +2575,7 @@
             "type": "boolean"
           },
           "default_timeline": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "任务里没写 timeline_name 时使用的默认时间线。",
             "title": "Default Timeline"
           },
@@ -3654,23 +2602,16 @@
       "annotations": {
         "read_only": false,
         "destructive": false,
-        "idempotent": false
+        "idempotent": false,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
           "job_ids": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
             "description": "要渲染的任务 id；留空渲染全部。",
             "title": "Job Ids"
           },
@@ -3702,7 +2643,8 @@
       "annotations": {
         "read_only": false,
         "destructive": true,
-        "idempotent": false
+        "idempotent": false,
+        "open_world": false
       },
       "input_schema": {
         "properties": {},
@@ -3719,7 +2661,8 @@
       "annotations": {
         "read_only": false,
         "destructive": true,
-        "idempotent": false
+        "idempotent": false,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
@@ -3745,7 +2688,8 @@
       "annotations": {
         "read_only": true,
         "destructive": false,
-        "idempotent": true
+        "idempotent": true,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
@@ -3761,45 +2705,21 @@
             "type": "string"
           },
           "layer": {
-            "anyOf": [
-              {
-                "maximum": 99,
-                "minimum": 1,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "maximum": 99,
+            "minimum": 1,
+            "type": "integer",
             "description": "节点堆叠层号（1 基，默认第一层）。只对 timeline_item / photo 有效。",
             "title": "Layer"
           },
           "timecode": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "时间线时间码 HH:MM:SS:FF，用来指向别的片段；留空取播放头所在片段。",
             "title": "Timecode"
           },
           "track": {
-            "anyOf": [
-              {
-                "maximum": 99,
-                "minimum": 1,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "maximum": 99,
+            "minimum": 1,
+            "type": "integer",
             "description": "视频轨道号（1 基，从下往上数，V1 在最下）。默认最上层轨道。",
             "title": "Track"
           }
@@ -3817,7 +2737,8 @@
       "annotations": {
         "read_only": false,
         "destructive": false,
-        "idempotent": false
+        "idempotent": false,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
@@ -3857,7 +2778,8 @@
       "annotations": {
         "read_only": true,
         "destructive": false,
-        "idempotent": true
+        "idempotent": true,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
@@ -3874,42 +2796,18 @@
             "type": "string"
           },
           "timecode": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "时间线时间码 HH:MM:SS:FF；留空取播放头位置。只对 source=timeline 有效。",
             "title": "Timecode"
           },
           "frame_offset": {
-            "anyOf": [
-              {
-                "minimum": 0,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "minimum": 0,
+            "type": "integer",
             "description": "相对源起点的 0 基帧偏移（source=timeline 时是 timecode 的替代）。",
             "title": "Frame Offset"
           },
           "clip_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "只对 source=media_pool_clip 有效：素材名。",
             "title": "Clip Name"
           },
@@ -3922,75 +2820,35 @@
             "type": "integer"
           },
           "roi_x": {
-            "anyOf": [
-              {
-                "maximum": 1.0,
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "type": "number",
             "description": "区域左边界（占画面宽度的比例，默认 0）。",
             "title": "Roi X"
           },
           "roi_y": {
-            "anyOf": [
-              {
-                "maximum": 1.0,
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "type": "number",
             "description": "区域上边界（占画面高度的比例，默认 0）。",
             "title": "Roi Y"
           },
           "roi_width": {
-            "anyOf": [
-              {
-                "exclusiveMinimum": 0.0,
-                "maximum": 1.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "type": "number",
             "description": "区域宽度（占画面宽度的比例，默认 1 = 全宽）。",
             "title": "Roi Width"
           },
           "roi_height": {
-            "anyOf": [
-              {
-                "exclusiveMinimum": 0.0,
-                "maximum": 1.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "exclusiveMinimum": 0.0,
+            "maximum": 1.0,
+            "type": "number",
             "description": "区域高度（占画面高度的比例，默认 1 = 全高）。",
             "title": "Roi Height"
           },
           "out_dir": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "图片保存目录；留空用插件临时目录。",
             "title": "Out Dir"
           },
@@ -4014,7 +2872,8 @@
       "annotations": {
         "read_only": true,
         "destructive": false,
-        "idempotent": true
+        "idempotent": true,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
@@ -4045,9 +2904,6 @@
               },
               {
                 "type": "string"
-              },
-              {
-                "type": "null"
               }
             ],
             "default": null,
@@ -4061,9 +2917,6 @@
               },
               {
                 "type": "string"
-              },
-              {
-                "type": "null"
               }
             ],
             "default": null,
@@ -4071,15 +2924,7 @@
             "title": "End"
           },
           "clip_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "只对 source=media_pool_clip 有效：素材名。",
             "title": "Clip Name"
           },
@@ -4092,15 +2937,7 @@
             "type": "integer"
           },
           "out_dir": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "type": "string",
             "description": "图片保存目录；留空用插件临时目录。",
             "title": "Out Dir"
           },
@@ -4124,7 +2961,8 @@
       "annotations": {
         "read_only": false,
         "destructive": false,
-        "idempotent": true
+        "idempotent": true,
+        "open_world": true
       },
       "input_schema": {
         "properties": {
@@ -4151,9 +2989,10 @@
       "summary": "启动 DaVinci Resolve 并等它就绪（官方实现超时 60 秒）。本插件的其他工具都要求 Resolve 已在运行；当 `qing_resolve_health` 报 `resolve_not_connected` 且用户希望由脚本启动时用这个。已经启动时不会有副作用。",
       "side_effects": "【副作用】启动一个 GUI 应用（Resolve 会出现在屏幕上，加载可能要几十秒）。\n【触发时机】Resolve 没在运行，而用户要求开始干活、不想自己点图标时。",
       "annotations": {
-        "read_only": false,
+        "read_only": true,
         "destructive": false,
-        "idempotent": true
+        "idempotent": true,
+        "open_world": false
       },
       "input_schema": {
         "properties": {},
@@ -4170,7 +3009,8 @@
       "annotations": {
         "read_only": true,
         "destructive": false,
-        "idempotent": true
+        "idempotent": true,
+        "open_world": false
       },
       "input_schema": {
         "properties": {},
@@ -4187,7 +3027,8 @@
       "annotations": {
         "read_only": true,
         "destructive": false,
-        "idempotent": true
+        "idempotent": true,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
@@ -4216,7 +3057,8 @@
       "annotations": {
         "read_only": true,
         "destructive": false,
-        "idempotent": true
+        "idempotent": true,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
@@ -4242,7 +3084,8 @@
       "annotations": {
         "read_only": false,
         "destructive": true,
-        "idempotent": false
+        "idempotent": false,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
@@ -4252,17 +3095,9 @@
             "type": "string"
           },
           "timeout": {
-            "anyOf": [
-              {
-                "maximum": 60,
-                "minimum": 1,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "maximum": 60,
+            "minimum": 1,
+            "type": "integer",
             "description": "超时秒数（默认 10，上限 60）。",
             "title": "Timeout"
           }
@@ -4283,7 +3118,8 @@
       "annotations": {
         "read_only": false,
         "destructive": true,
-        "idempotent": false
+        "idempotent": false,
+        "open_world": true
       },
       "input_schema": {
         "properties": {
@@ -4293,17 +3129,9 @@
             "type": "string"
           },
           "timeout": {
-            "anyOf": [
-              {
-                "maximum": 60,
-                "minimum": 1,
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "maximum": 60,
+            "minimum": 1,
+            "type": "integer",
             "description": "超时秒数（默认 10，上限 60）。",
             "title": "Timeout"
           }
@@ -4324,7 +3152,8 @@
       "annotations": {
         "read_only": true,
         "destructive": false,
-        "idempotent": true
+        "idempotent": false,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
@@ -4340,18 +3169,10 @@
             "type": "string"
           },
           "types": {
-            "anyOf": [
-              {
-                "items": {
-                  "type": "string"
-                },
-                "type": "array"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
             "description": "只返回这些顶层定义（类 / TypedDict / 别名 / 函数），如 [\"Timeline\"]。留空返回全部。",
             "title": "Types"
           },
@@ -4381,7 +3202,8 @@
       "annotations": {
         "read_only": true,
         "destructive": false,
-        "idempotent": true
+        "idempotent": true,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
@@ -4423,7 +3245,8 @@
       "annotations": {
         "read_only": true,
         "destructive": false,
-        "idempotent": true
+        "idempotent": true,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
@@ -4433,20 +3256,12 @@
             "type": "string"
           },
           "api": {
-            "anyOf": [
-              {
-                "enum": [
-                  "DaVinciResolveScript.pyi",
-                  "fusion_api.pyi",
-                  "ui_api.pyi"
-                ],
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "enum": [
+              "DaVinciResolveScript.pyi",
+              "fusion_api.pyi",
+              "ui_api.pyi"
             ],
-            "default": null,
+            "type": "string",
             "description": "只在这一套存根里搜；留空搜全部三套。",
             "title": "Api"
           }
@@ -4467,7 +3282,8 @@
       "annotations": {
         "read_only": true,
         "destructive": false,
-        "idempotent": true
+        "idempotent": true,
+        "open_world": false
       },
       "input_schema": {
         "properties": {},
@@ -4484,7 +3300,8 @@
       "annotations": {
         "read_only": true,
         "destructive": false,
-        "idempotent": true
+        "idempotent": true,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
@@ -4508,7 +3325,8 @@
       "annotations": {
         "read_only": true,
         "destructive": false,
-        "idempotent": true
+        "idempotent": true,
+        "open_world": false
       },
       "input_schema": {
         "properties": {
@@ -4534,7 +3352,8 @@
       "annotations": {
         "read_only": false,
         "destructive": false,
-        "idempotent": false
+        "idempotent": false,
+        "open_world": false
       },
       "input_schema": {
         "properties": {

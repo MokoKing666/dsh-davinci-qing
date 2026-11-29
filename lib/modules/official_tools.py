@@ -239,6 +239,7 @@ def register(server: Any) -> None:
             effect="启动一个 GUI 应用（Resolve 会出现在屏幕上，加载可能要几十秒）。",
             when="Resolve 没在运行，而用户要求开始干活、不想自己点图标时。",
         ),
+        read_only=True,
         idempotent=True,
     )
     def qing_official_launch_resolve() -> dict[str, Any]:
@@ -318,7 +319,6 @@ def register(server: Any) -> None:
             when="要确认某个 API 的精确签名/参数默认值，或本地存根与运行版本可能不一致时。",
         ),
         read_only=True,
-        idempotent=True,
     )
     def qing_official_scripting_api(
         api: Annotated[
@@ -462,6 +462,7 @@ def register(server: Any) -> None:
             when="沙箱版确实做不到（需要文件系统/网络/子进程），且用户已明确同意承担风险时。",
         ),
         destructive=True,
+        open_world=True,
     )
     def qing_official_run_script_unsafe(
         script: Annotated[str, Field(description="要执行的 Python 脚本。用 result 变量返回结构化数据。")],
@@ -658,6 +659,7 @@ def register(server: Any) -> None:
             when="用户明确要求安装某个可选包，且已知道体积与耗时之后。",
         ),
         idempotent=True,
+        open_world=True,
     )
     def qing_official_install_extras(
         names: Annotated[list[str], Field(description="Extras 包名列表，必须与 list_extras 报告的一致。")],

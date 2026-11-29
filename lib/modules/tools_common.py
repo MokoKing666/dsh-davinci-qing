@@ -183,15 +183,21 @@ def qing_tool(
     read_only: bool = False,
     destructive: bool = False,
     idempotent: bool = False,
+    open_world: bool = False,
 ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
-    """注册一个带中文描述、副作用标注与异常兜底的 MCP 工具。"""
+    """注册一个带中文描述、副作用标注与异常兜底的 MCP 工具。
+
+    ``open_world`` 对应 MCP 的 ``openWorldHint``：说明这个工具会碰到「本机受控环境以外」
+    的东西（下载几 GiB 的包、执行任意系统命令、访问网络）。默认 False，与官方 MCP 的
+    标注保持一致，便于模型判断哪些调用需要先向用户确认。
+    """
 
     annotations = ToolAnnotations(
         title=title,
         read_only_hint=read_only,
         destructive_hint=destructive,
         idempotent_hint=idempotent,
-        open_world_hint=False,
+        open_world_hint=open_world,
     )
     description = f"{summary}\n\n{side_effect.render()}"
 

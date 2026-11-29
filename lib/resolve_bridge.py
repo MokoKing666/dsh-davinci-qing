@@ -249,12 +249,73 @@ def _coerce_types(node: Any) -> Any:
     return node
 
 
+def _strip_null_unions(node: Any) -> Any:
+    """把「可空联合类型」压平成单一类型。
+
+    pydantic 给 ``X | None = None`` 生成的是 ``{"anyOf": [{"type": "X"}, {"type": "null"}]}``，
+    官方 MCP 的可选参数则一律只写 ``{"type": "X"}``。差别不只是好看：
+
+    * 官方那种写法表达的是「**这个参数可以不传**」；
+    * 我们原来那种写法表达的是「可以传 null」，而 ``null`` 在这些工具里没有任何语义
+      （没有哪个 ``timecode`` 或 ``node_index`` 的合法值是 null），它只是 ``X | None``
+      这个 Python 注解的副产物。
+
+    统一压平后，模型看到的入参形状与官方 MCP 完全一致；真要省略参数，直接不传即可。
+    """
+
+    if isinstance(node, dict):
+        result: dict[str, Any] = {}
+        for key, value in node.items():
+            if key in ("anyOf", "oneOf") and isinstance(value, list):
+                kept = [
+                    option
+                    for option in value
+                    if not (isinstance(option, dict) and option.get("type") == "null")
+                ]
+                if len(kept) == 1 and isinstance(kept[0], dict):
+                    # 只剩一种类型：把它并入本层，连同 description/default 一起保留
+                    merged = _strip_null_unions(kept[0])
+                    if isinstance(merged, dict):
+                        for extra_key, extra_value in result.items():
+                            merged.setdefault(extra_key, extra_value)
+                        result = merged
+                    continue
+                if kept:
+                    result[key] = [_strip_null_unions(option) for option in kept]
+                continue
+            if key == "type":
+                if isinstance(value, list):
+                    kept_types = [item for item in value if item != "null"]
+                    if len(kept_types) == 1:
+                        result[key] = kept_types[0]
+                    elif kept_types:
+                        result[key] = kept_types
+                    # 全是 null：丢掉这条约束
+                else:
+                    result[key] = value
+                continue
+            result[key] = _strip_null_unions(value)
+
+        # 类型已经不再允许 null，`default: null` 就成了自相矛盾的注解，一并去掉
+        if result.get("default", "missing") is None and "type" in result:
+            result.pop("default", None)
+        return result
+
+    if isinstance(node, list):
+        return [_strip_null_unions(item) for item in node]
+
+    return node
+
+
 def _sanitize_schema(schema: Any) -> Any:
     """把任何来源的 JSON Schema 洗成 DSH 校验器能吃的形状。
 
-    两个来源都要过一遍：MCP SDK 的 ``tool.input_schema`` 和签名推断的产物。
-    前者会带 ``$defs``/``$ref``（DSH 不解析），后者已在 ``_schema_from_signature``
-    里内联过，这里再跑一次是幂等的。
+    三个来源都要过一遍：MCP SDK 的 ``tool.input_schema``、签名推断的产物、
+    以及 pydantic 嵌套模型的 ``$defs``。依次做三件事：
+
+    1. 内联 ``$ref``（DSH 不解析引用，``$defs`` 摘掉后会变成悬空引用）；
+    2. 剔除非法 ``type`` 取值（DSH 只认 7 种，遇到别的会让插件加载失败）；
+    3. 去掉 ``null`` 联合，让可选参数呈现为「可不传」而不是「可传 null」。
     """
 
     if not isinstance(schema, dict):
@@ -264,7 +325,7 @@ def _sanitize_schema(schema: Any) -> Any:
     schema = dict(schema)
     defs = schema.pop("$defs", None) or schema.pop("definitions", None) or {}
     expanded = _inline_refs(schema, defs)
-    return _coerce_types(expanded)
+    return _strip_null_unions(_coerce_types(expanded))
 
 
 def _schema_from_signature(fn: Callable[..., Any]) -> dict[str, Any]:
@@ -351,6 +412,7 @@ def list_tools(use_mcp_sdk: bool = True) -> list[dict[str, Any]]:
                         "read_only": bool(getattr(annotations, "read_only_hint", False)) if annotations else False,
                         "destructive": bool(getattr(annotations, "destructive_hint", False)) if annotations else False,
                         "idempotent": bool(getattr(annotations, "idempotent_hint", False)) if annotations else False,
+                        "open_world": bool(getattr(annotations, "open_world_hint", False)) if annotations else False,
                         "title": getattr(annotations, "title", None) if annotations else None,
                     },
                 }
@@ -368,6 +430,7 @@ def list_tools(use_mcp_sdk: bool = True) -> list[dict[str, Any]]:
                     "read_only": bool(getattr(annotations, "read_only_hint", False)) if annotations else False,
                     "destructive": bool(getattr(annotations, "destructive_hint", False)) if annotations else False,
                     "idempotent": bool(getattr(annotations, "idempotent_hint", False)) if annotations else False,
+                    "open_world": bool(getattr(annotations, "open_world_hint", False)) if annotations else False,
                     "title": getattr(annotations, "title", None) if annotations else None,
                 },
             }

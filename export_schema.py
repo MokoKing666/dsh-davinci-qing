@@ -32,6 +32,7 @@ from lib.modules.console_text import use_utf8_console  # noqa: E402
 use_utf8_console()
 
 from lib import __slogan__, __version__  # noqa: E402
+from lib.resolve_bridge import _sanitize_schema  # noqa: E402
 from lib.server import build_server  # noqa: E402
 
 #: 工具名前缀 → (中文分层名, 排序权重)
@@ -151,8 +152,14 @@ def build_documents() -> tuple[dict[str, Any], str]:
                     "read_only": bool(getattr(annotations, "read_only_hint", False)) if annotations else False,
                     "destructive": bool(getattr(annotations, "destructive_hint", False)) if annotations else False,
                     "idempotent": bool(getattr(annotations, "idempotent_hint", False)) if annotations else False,
+                    "open_world": bool(getattr(annotations, "open_world_hint", False)) if annotations else False,
                 },
-                "input_schema": tool.input_schema,
+                # JSON 里的 input_schema 必须是客户端真正看到的形状：这条清洗会把
+                # $defs/$ref 内联、剔除非法 type、压平 null 联合。
+                "input_schema": _sanitize_schema(tool.input_schema),
+                # Markdown 的结构体表却要用原始 schema：内联之后 $defs 就没了，
+                # 表里会只剩一个光秃秃的 object，读不出嵌套字段。
+                "raw_schema": tool.input_schema,
             }
         )
 
@@ -162,7 +169,8 @@ def build_documents() -> tuple[dict[str, Any], str]:
         "slogan": __slogan__,
         "generated_by": "export_schema.py",
         "tool_count": len(records),
-        "tools": records,
+        # raw_schema 只服务于 Markdown 的结构体表，不进 JSON 产物
+        "tools": [{k: v for k, v in record.items() if k != "raw_schema"} for record in records],
     }
 
     lines = [
@@ -200,7 +208,7 @@ def build_documents() -> tuple[dict[str, Any], str]:
                 lines.append(f"- {line.strip()}")
         if record["side_effects"]:
             lines.append("")
-        rows = _schema_rows(record["input_schema"])
+        rows = _schema_rows(record["raw_schema"])
         if rows:
             lines.append("| 参数 | 类型 | 必填 | 说明 |")
             lines.append("| --- | --- | --- | --- |")
@@ -208,7 +216,7 @@ def build_documents() -> tuple[dict[str, Any], str]:
                 desc = desc.replace("|", "\\|")
                 lines.append(f"| `{name}` | {kind.replace('|', '\\|')} | {required} | {desc} |")
             lines.append("")
-        defs = record["input_schema"].get("$defs") or {}
+        defs = record["raw_schema"].get("$defs") or {}
         if defs:
             lines.append("<details><summary>参数结构体</summary>")
             lines.append("")

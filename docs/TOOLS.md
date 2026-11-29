@@ -1,4 +1,4 @@
-# dsh-davinci-qing 工具目录（v1.0.5）
+# dsh-davinci-qing 工具目录（v1.0.6）
 
 > 让青青住进你的dsh
 
@@ -877,7 +877,7 @@
 | --- | --- | --- | --- |
 | `names` | string[] | 是 | Extras 包名列表，必须与 list_extras 报告的一致。 |
 
-### `qing_official_launch_resolve` — 启动 Resolve
+### `qing_official_launch_resolve` — 启动 Resolve 🔍
 
 启动 DaVinci Resolve 并等它就绪（官方实现超时 60 秒）。本插件的其他工具都要求 Resolve 已在运行；当 `qing_resolve_health` 报 `resolve_not_connected` 且用户希望由脚本启动时用这个。已经启动时不会有副作用。
 
