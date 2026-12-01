@@ -120,6 +120,16 @@ python check_env.py
 ### 3. 接入 DSH
 将本项目安装至你的 DeepSeek Harness 插件目录（确保加载 `SKILL.md` 与 `dist/index.js`），重启 DSH 后即可唤醒快乐青青。
 
+```bash
+dsh plugin --profile web add github:MokoKing666/dsh-davinci-qing
+```
+
+---
+
+## 市场收录授权
+
+This project authorizes [DSH Plugin](https://dsh-plugin.org/) to list this repository and display its plugin information.
+
 ---
 
 ## 典型工作流示例
