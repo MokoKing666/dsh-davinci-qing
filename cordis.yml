@@ -28,3 +28,10 @@
         env: {}
         # 关掉可临时禁用全部工具，而不卸载插件。
         enabled: true
+        # 是否把单帧/缩略图网格/预览包图像通过 DSH attachments 内联给视觉模型。
+        inlinePreviewImages: true
+        # 是否允许 CLI-Anything 外部工具升级（ffmpeg_export / batch_render / cli_anything_exec）。
+        enableCliEscalation: true
+        # 可选：ffmpeg / ffprobe 可执行文件路径；留空则从 PATH 探测。
+        ffmpegPath: ''
+        ffprobePath: ''

@@ -176,6 +176,19 @@ class _Resolve:
         return _MediaStorage()
 
 
+
+    # -- Resolve 21.1+ DCTL validation / encryption stubs --
+    def ValidateDCTL(self, dctlSource: str) -> str | None:
+        if not (dctlSource or "").strip():
+            return "Empty DCTL source"
+        if "__DEVICE__" not in dctlSource and "transform" not in dctlSource:
+            return "Missing transform entry point (simulator check)"
+        return None
+
+    def EncryptDCTL(self, inputPath: str, encryptDCTLOptions: dict[str, Any] | None = None) -> bool:
+        return bool(inputPath)
+
+
 class _MediaStorage:
     """文件系统访问（模拟器只读真实目录）。"""
 
@@ -512,6 +525,57 @@ class _Project:
         return []
 
 
+
+    # -- Resolve 21.1–21.2 project stubs --
+    def GetEffectsList(self, mediaType: str | None = None) -> list[dict[str, str]]:
+        items = [
+            {"category": "ResolveFX", "id": "com.blackmagicdesign.resolvefx.filmgrain", "name": "Film Grain", "mediaType": "video"},
+            {"category": "ResolveFX", "id": "com.blackmagicdesign.resolvefx.halation", "name": "Halation", "mediaType": "video"},
+            {"category": "Audio", "id": "com.blackmagicdesign.audio.limiter", "name": "Limiter", "mediaType": "audio"},
+        ]
+        if mediaType:
+            mt = str(mediaType).lower()
+            return [x for x in items if x["mediaType"] == mt]
+        return items
+
+    def UpdateRenderPreset(self, presetName: str) -> bool:
+        return bool(presetName)
+
+    def SetQuickExportEnabledForRenderPreset(self, presetName: str, isEnabled: bool) -> bool:
+        setattr(self, "_quick_export_presets", {**getattr(self, "_quick_export_presets", {}), presetName: bool(isEnabled)})
+        return True
+
+    def GetAudioRenderFormats(self) -> dict[str, str]:
+        return {"Wave": "wav", "MP3": "mp3", "FLAC": "flac"}
+
+    def GetAudioRenderCodecs(self, audioRenderFormatFileExtension: str) -> dict[str, str]:
+        ext = str(audioRenderFormatFileExtension).lower().lstrip(".")
+        if ext == "wav":
+            return {"Linear PCM 24-bit": "lpcm24", "Linear PCM 16-bit": "lpcm16"}
+        return {"Default": ext}
+
+    def RenderWithQuickExport(self, quickExportPresetName: str, presetInfo: dict[str, Any] | None = None) -> dict[str, Any]:
+        status = {"JobStatus": "Complete", "CompletionPercentage": 100, "Preset": quickExportPresetName}
+        self._last_quick_export = status
+        return status
+
+    def GetRenderWithQuickExportStatus(self) -> dict[str, Any]:
+        return getattr(self, "_last_quick_export", {"JobStatus": "Idle", "CompletionPercentage": 0})
+
+    def GetPhotoAlbumCount(self) -> int:
+        return len(getattr(self, "_photo_albums", []))
+
+    def GetCurrentPhotoAlbum(self) -> Any:
+        albums = getattr(self, "_photo_albums", [])
+        return albums[-1] if albums else None
+
+    def SetPhotoRenderSettings(self, settings: dict[str, Any]) -> bool:
+        self._photo_render_settings = dict(settings)
+        return True
+
+    def RenderPhotosWithQuickExport(self, quickExportPresetName: str, presetInfo: dict[str, Any] | None = None) -> dict[str, Any]:
+        return {"JobStatus": "Complete", "CompletionPercentage": 100, "Preset": quickExportPresetName}
+
 # ---------------------------------------------------------------------------
 # 静帧 / 缩略图生成（用 Pillow，失败时退化为最小 PNG）
 # ---------------------------------------------------------------------------
@@ -555,6 +619,9 @@ def _write_demo_still(target: Path) -> bool:
 # ---------------------------------------------------------------------------
 # 媒体池
 # ---------------------------------------------------------------------------
+
+
+
 
 
 class _MediaPool:
@@ -723,6 +790,40 @@ class _MediaPool:
         return True
 
 
+
+    # -- Resolve 21.0–21.1.2 media pool stubs --
+    def GetSelectedClips(self) -> list[Any]:
+        root = self.GetRootFolder()
+        clips = root.GetClipList() if root else []
+        return clips[:2]
+
+    def CreateMulticamClip(self, clips: list[Any], multicamOptions: dict[str, Any]) -> list[Any]:
+        name = str((multicamOptions or {}).get("name") or "Multicam_Sim")
+        mc = _MediaPoolItem(name=name, file_path="", fps=24.0, duration=240)
+        self._root.clips.append(mc)
+        return [mc]
+
+    def AnalyzeForIntellisearch(self, identifyFaces: bool = True, isBetterMode: bool = False) -> bool:
+        return True
+
+    def CreateEmptyPhotoAlbum(self, name: str) -> Any:
+        alb = _PhotoAlbum(name)
+        albums = getattr(self._project, "_photo_albums", [])
+        albums.append(alb)
+        self._project._photo_albums = albums
+        return alb
+
+    def CreatePhotoAlbumFromPhotos(self, name: str, photos: list[Any]) -> Any:
+        alb = self.CreateEmptyPhotoAlbum(name)
+        alb.AddToPhotoAlbum(photos)
+        return alb
+
+    def DeletePhotoAlbums(self, photoAlbums: list[Any]) -> bool:
+        albums = list(getattr(self._project, "_photo_albums", []))
+        self._project._photo_albums = [a for a in albums if a not in photoAlbums]
+        return True
+
+
 class _Folder:
     def __init__(self, name: str, pool: _MediaPool, parent: "_Folder | None" = None) -> None:
         self._name = name
@@ -868,6 +969,36 @@ class _MediaPoolItem:
 # ---------------------------------------------------------------------------
 # 时间线
 # ---------------------------------------------------------------------------
+
+
+
+    # -- Resolve 21.0–21.1.2 media pool item stubs --
+    def TranscribeAudio(self, useSpeakerDetection: bool | None = None, transcribeAsNestedClip: bool = False) -> bool:
+        self._transcription = {"text": "Simulated clip transcript", "speakerDetection": bool(useSpeakerDetection), "segments": []}
+        return True
+
+    def GetTranscription(self, useNestedClipTranscription: bool = False) -> dict[str, Any]:
+        return getattr(self, "_transcription", {"text": "", "segments": []})
+
+    def SetTranscription(self, transcription: dict[str, Any]) -> bool:
+        self._transcription = dict(transcription)
+        return True
+
+    def ClearTranscription(self, clearNestedClipTranscription: bool = False) -> bool:
+        self._transcription = {"text": "", "segments": []}
+        return True
+
+    def PerformAudioClassification(self) -> bool:
+        return True
+
+    def ClearAudioClassification(self) -> bool:
+        return True
+
+    def RemoveMotionBlur(self, deblurOption: dict[str, Any] | None = None) -> Any:
+        return _MediaPoolItem(name=f"{self._name}_deblurred", file_path=self._file_path, fps=self._fps, duration=self._duration)
+
+    def AnalyzeForSlate(self, markerColor: str = "Blue") -> bool:
+        return True
 
 
 class _Timeline:
@@ -1181,6 +1312,87 @@ class _Timeline:
         return True
 
 
+
+    # -- Resolve 21.0–21.2 timeline stubs --
+    def ExportFrame(self, frameOffset: int, exportFrameOptions: dict[str, Any] | None = None) -> dict[str, Any]:
+        opts = dict(exportFrameOptions or {})
+        out_path = opts.get("outputPath")
+        if out_path:
+            dest = Path(out_path)
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            _write_demo_png(dest, width=320, height=180, label=f"frame_{frameOffset}")
+            return {"ok": True, "path": str(dest), "frameOffset": frameOffset}
+        return {"ok": True, "frameOffset": frameOffset}
+
+    def DeleteGaps(self) -> bool:
+        return True
+
+    def MoveItems(self, timelineItems: list[Any], position: dict[str, Any], moveLinkedItems: bool = True, subframePrecision: bool = False) -> bool:
+        return bool(timelineItems)
+
+    def RippleDeleteSilence(self, removeSilenceOptions: dict[str, Any] | None = None) -> bool:
+        return True
+
+    def AddTransition(self, transitionOptions: dict[str, Any]) -> Any:
+        return _TimelineItem(_MediaPoolItem(name="Cross Dissolve", file_path="", fps=24.0, duration=24), start=0, end=24)
+
+    def GetOutputBlanking(self) -> dict[str, Any]:
+        return getattr(self, "_blanking", {"enabled": False, "ratio": "2.39:1"})
+
+    def SetOutputBlanking(self, outputBlanking: dict[str, Any]) -> bool:
+        self._blanking = dict(outputBlanking)
+        return True
+
+    def GetNormalizeAudioModes(self) -> list[str]:
+        return ["Sample Peak Program", "True Peak", "ITU-R BS.1770-4", "EBU R128"]
+
+    def NormalizeAudioLevel(self, timelineItems: list[Any], normalizeAudioOptions: dict[str, Any] | None = None) -> bool:
+        return bool(timelineItems)
+
+    def GetVoiceIsolationState(self, trackIndex: int) -> dict[str, Any]:
+        return getattr(self, "_voice_iso", {}).get(int(trackIndex), {"isEnabled": False, "amount": 50})
+
+    def SetVoiceIsolationState(self, trackIndex: int, voiceIsolationState: dict[str, Any]) -> bool:
+        store = dict(getattr(self, "_voice_iso", {}))
+        store[int(trackIndex)] = dict(voiceIsolationState)
+        self._voice_iso = store
+        return True
+
+    def GenerateSpeech(self, speechSettings: dict[str, Any], timecode: str | None = None) -> Any:
+        return _MediaPoolItem(name="GeneratedSpeech_Sim.wav", file_path="", fps=24.0, duration=96)
+
+    def TranscribeAudio(self, useSpeakerDetection: bool | None = None, transcribeAsNestedClip: bool = False) -> bool:
+        self._transcription = {"text": "Simulated timeline transcript", "speakerDetection": bool(useSpeakerDetection), "segments": []}
+        return True
+
+    def GetTranscription(self, useNestedClipTranscription: bool = False) -> dict[str, Any]:
+        return getattr(self, "_transcription", {"text": "", "segments": []})
+
+    def SetTranscription(self, transcription: dict[str, Any]) -> bool:
+        self._transcription = dict(transcription)
+        return True
+
+    def ClearTranscription(self, clearNestedClipTranscription: bool = False) -> bool:
+        self._transcription = {"text": "", "segments": []}
+        return True
+
+    def CreateSubtitlesFromAudio(self, autoCaptionSettings: dict[str, Any] | None = None) -> bool:
+        self._subtitle_status = {"status": "Complete", "progress": 100}
+        return True
+
+    def GetCreateSubtitlesFromAudioStatus(self) -> dict[str, Any]:
+        return getattr(self, "_subtitle_status", {"status": "Idle", "progress": 0})
+
+    def PerformMulticamSmartSwitch(self, smartSwitchSettings: dict[str, Any]) -> bool:
+        return True
+
+    def AutoAlignClips(self, timelineItems: list[Any], autoAlignOptions: dict[str, Any] | None = None) -> bool:
+        return len(timelineItems) >= 2
+
+    def GetSelectedClips(self) -> list[Any]:
+        return list(self.GetItemListInTrack("video", 1) or [])[:2]
+
+
 class _TimelineItem:
     def __init__(
         self,
@@ -1365,6 +1577,79 @@ class _TimelineItem:
 # ---------------------------------------------------------------------------
 
 
+
+    # -- Resolve 21.0–21.2 timeline item stubs --
+    def ApplyAutoColor(self) -> bool:
+        self._auto_color = True
+        return True
+
+    def SetAutoColorEnabled(self, enabled: bool) -> bool:
+        self._auto_color = bool(enabled)
+        return True
+
+    def GetAutoColorEnabled(self) -> bool:
+        return bool(getattr(self, "_auto_color", False))
+
+    def ClearAutoColor(self) -> bool:
+        self._auto_color = False
+        return True
+
+    def GetFades(self) -> dict[str, Any]:
+        return getattr(self, "_fades", {"fadeInDuration": 0, "fadeOutDuration": 0})
+
+    def SetFades(self, fades: dict[str, Any]) -> bool:
+        self._fades = dict(fades)
+        return True
+
+    def GetSpeed(self) -> dict[str, Any]:
+        return getattr(self, "_speed", {"percentage": 100.0})
+
+    def SetSpeed(self, speedOptions: dict[str, Any]) -> bool:
+        self._speed = dict(speedOptions)
+        return True
+
+    def CopyAttributes(self, targetItems: list[Any], options: dict[str, Any]) -> bool:
+        return bool(targetItems)
+
+    def AddEffect(self, category: str, id: str) -> dict[str, Any]:
+        store = dict(getattr(self, "_effects", {}))
+        lst = list(store.get(category, []))
+        eff = {"category": category, "id": id, "index": len(lst)}
+        lst.append(eff)
+        store[category] = lst
+        self._effects = store
+        return eff
+
+    def GetEffects(self, category: str) -> list[dict[str, Any]]:
+        return list(getattr(self, "_effects", {}).get(category, []))
+
+    def DeleteEffects(self, effects: list[Any]) -> bool:
+        store = dict(getattr(self, "_effects", {}))
+        for cat, lst in list(store.items()):
+            store[cat] = [e for e in lst if e not in effects]
+        self._effects = store
+        return True
+
+    def GetVoiceIsolationState(self) -> dict[str, Any]:
+        return getattr(self, "_voice_iso", {"isEnabled": False, "amount": 50})
+
+    def SetVoiceIsolationState(self, voiceIsolationState: dict[str, Any]) -> bool:
+        self._voice_iso = dict(voiceIsolationState)
+        return True
+
+    def AnalyzeAudioLevels(self, standard: str) -> dict[str, Any]:
+        return {"standard": standard, "integratedLUFS": -16.2, "truePeakDB": -1.4}
+
+    def PerformAudioClassification(self) -> bool:
+        return True
+
+    def ClearAudioClassification(self) -> bool:
+        return True
+
+    def FlattenMulticam(self, gradeOption: int = 0) -> bool:
+        return True
+
+
 class _Graph:
     def __init__(self, name: str) -> None:
         self._nodes: list[dict[str, Any]] = [
@@ -1474,6 +1759,18 @@ class _Graph:
 # ---------------------------------------------------------------------------
 # Fusion 合成
 # ---------------------------------------------------------------------------
+
+
+
+    # -- Resolve 21.2 graph stubs --
+    def GetCDL(self, nodeIndex: int) -> dict[str, str]:
+        return {
+            "NodeIndex": str(nodeIndex),
+            "Slope": "1.0 1.0 1.0",
+            "Offset": "0.0 0.0 0.0",
+            "Power": "1.0 1.0 1.0",
+            "Saturation": "1.0",
+        }
 
 
 class _FusionComp:
@@ -1612,3 +1909,28 @@ def GetResolve() -> Any:
 
 def __getattr__(name: str) -> Any:  # pragma: no cover - 仅为可读性
     raise AttributeError(f"模拟器不提供 {name}")
+
+
+class _PhotoAlbum:
+    def __init__(self, name: str) -> None:
+        self._name = name
+        self._photos: list[Any] = []
+
+    def GetName(self) -> str:
+        return self._name
+
+    def AddToPhotoAlbum(self, photos: list[Any]) -> list[Any]:
+        self._photos.extend(photos or [])
+        return list(photos or [])
+
+
+def _write_demo_png(path: Path, width: int = 320, height: int = 180, label: str = "sim") -> None:
+    try:
+        from PIL import Image
+        img = Image.new("RGB", (width, height), (36, 72, 118))
+        img.save(path, format="PNG")
+    except Exception:
+        import base64
+        # 1x1 PNG fallback
+        raw = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=")
+        path.write_bytes(raw)

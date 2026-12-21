@@ -9,16 +9,13 @@
   ``TimelineItem.GetNumNodes()/SetLUT()/GetNodeLabel()`` 这套直接挂在片段上的
   接口（本模块用一个 ``_LegacyGraphAdapter`` 抹平差异）。
 * **1 基索引**：NodeIndex 一律 1..N，与 Resolve 一致，越界由 Pre-flight 拦截。
-* **视觉闭环**：``qing_color_grab_frame`` 先切到调色页，再
-  ``project.ExportCurrentFrameAsStill()`` 导出 PNG，并把图片本身作为 MCP 的
-  ImageContent 返回，让多模态模型能直接"看"到曝光、高光、肤色与构图。
-  返回内容里同时给出文件路径，便于后续对比或批量归档。
+* **视觉闭环（已去重）**：单帧与缩略图网格渲染统一交由官方 MCP 的
+  ``qing_official_get_image`` / ``qing_official_get_thumbnails`` 处理；
+  跨状态缓存、前后对比 diff 与可复用配方交由 ``qing_preview_bundle``。
 """
 
 from __future__ import annotations
 
-import json
-import time
 from pathlib import Path
 from typing import Any, Annotated, Literal
 
@@ -42,9 +39,7 @@ from .tools_common import (
     ok,
     qing_tool,
     session,
-    temp_dir,
     timeline_fps,
-    timestamp_slug,
 )
 
 #: ApplyGradeFromDRX 的 gradeMode 取值
@@ -65,6 +60,7 @@ class NodeInfo(BaseModel):
     cache_mode: int | None = Field(default=None, description="节点缓存模式（0=关，其余见 Resolve 文档）。")
     lut: str | None = Field(default=None, description="节点上挂载的 LUT 路径（没有则为空）。")
     tools: list[str] = Field(default_factory=list, description="节点内被改离默认值的参数组，如 'Primary Balance'。")
+    cdl: dict[str, Any] | None = Field(default=None, description="Resolve 21.2+ 原生 GetCDL 返回值（旧版或未设置时为空）。")
 
 
 def _resolve_node_index(
@@ -226,6 +222,15 @@ def _node_info(graph: Any, index: int) -> NodeInfo:
             cache_mode = int(getter(index))
     except Exception:  # noqa: BLE001
         cache_mode = None
+    cdl: dict[str, Any] | None = None
+    try:
+        cdl_getter = getattr(graph, "GetCDL", None)
+        if callable(cdl_getter):
+            raw_cdl = cdl_getter(index)
+            if isinstance(raw_cdl, dict) and raw_cdl:
+                cdl = raw_cdl
+    except Exception:  # noqa: BLE001
+        cdl = None
     return NodeInfo(
         index=index,
         label=label,
@@ -234,6 +239,7 @@ def _node_info(graph: Any, index: int) -> NodeInfo:
         cache_mode=cache_mode,
         lut=lut or None,
         tools=tools,
+        cdl=cdl,
     )
 
 
@@ -293,14 +299,13 @@ def register(server: Any) -> None:
     @qing_tool(
         server,
         name="qing_color_inspect_nodes",
-        title="解析片段节点树",
+        title="批量检查节点树一致性",
         summary=(
-            "读取片段（或整条时间线）的调色节点树：节点数量、标签与色标、启用状态、挂载的 LUT、"
-            "节点内改过的工具组。可批量覆盖多条片段，便于判断调色是否统一。"
+            "跨时间线批量读取节点数量、标签、色标、启用状态、挂载的 LUT 与节点内改过的工具组，"
+            "用于检查多镜头之间的节点结构是否统一。"
+            "若只看**单个镜头**的实际调色参数偏离值与 ASC CDL 等效值，优先调用官方 MCP 的 "
+            "`qing_official_describe_grade`（本工具传 include_grade_detail=true 也会按需透传）。"
             "返回的 index 是 1 基序号，**删节点后会整体重排**；要长期引用某个节点请用 label。"
-            "传 include_grade_detail=true 时会额外读取官方 Resolve MCP 的 describe_grade，"
-            "拿到脚本 API 读不到的东西：每个节点里参数**实际偏离默认值多少**、以及调过色节点的 "
-            "ASC CDL 等效值（需 Resolve 21.1+ 且装了官方 MCP，否则该项会被跳过并说明原因）。"
         ),
         side_effect=SideEffect(
             effect="只读（唯一例外：某些版本读取节点 LUT 会触发一次 LUT 列表刷新）。",
@@ -977,138 +982,6 @@ def register(server: Any) -> None:
             payload["failure_count"] = len(failures)
         return ok(payload)
 
-    @qing_tool(
-        server,
-        name="qing_color_grab_frame",
-        title="导出当前帧做视觉审片",
-        summary=(
-            "把当前播放头画面导出为 PNG/JPG 并把图片直接返回（多模态可直接查看），同时给出文件路径，"
-            "以及一份从导出文件量出来的像素统计（死白/死黑面积、亮度分位数、饱和度），"
-            "用于检查曝光、高光、肤色与构图，形成 挂载预设 → 截图审片 → 参数微调 的闭环。"
-            "注意图片是「显示参考」，不是示波器：精确的信号级判断仍以 Resolve 的波形图为准。"
-        ),
-        side_effect=SideEffect(
-            effect="在临时目录写一张静帧文件；会临时把界面切到调色页（不修改工程内容）。",
-            when="应用 LUT / DRX / 复制调色之后确认画面；或需要给用户展示某一刻构图时。",
-        ),
-        idempotent=False,
-    )
-    def qing_color_grab_frame(
-        file_format: Annotated[Literal["png", "jpg"], Field(description="导出格式。")] = "png",
-        tag: Annotated[str, Field(description="文件名标签，便于区分多张截图（如 'after_lut'）。")] = "frame",
-        out_dir: Annotated[str | None, Field(description="导出目录；留空用临时目录。")] = None,
-        also_grab_selected: Annotated[
-            bool, Field(description="为 true 时额外导出时间线上前 N 个片段的首帧对比图。")
-        ] = False,
-        compare_count: Annotated[int, Field(description="also_grab_selected 时导出多少个片段。", ge=1, le=10)] = 3,
-        timeline_name: Annotated[str | None, Field(description="时间线名称；留空为当前时间线。")] = None,
-        grid_count: Annotated[
-            int,
-            Field(
-                description=(
-                    "大于 0 时改为返回一张**缩略图网格**（一次覆盖整条时间线的 N 个等距帧，1–48），"
-                    "走官方 Resolve MCP 的 get_thumbnails。比逐帧导静帧快一个数量级，"
-                    "适合「这条时间线整体什么调性」这类问题；需要 Resolve 21.1+ 的官方 MCP。"
-                ),
-                ge=0,
-                le=48,
-            ),
-        ] = 0,
-        grid_max_dimension: Annotated[
-            int, Field(description="grid_count 生效时整张网格图的长边像素上限。", ge=256, le=4096)
-        ] = 1568,
-    ) -> Any:
-        """导出当前帧（或整条时间线的缩略图网格）。"""
-
-        if grid_count > 0:
-            return _grab_thumbnail_grid(
-                count=grid_count,
-                max_dimension=grid_max_dimension,
-                tag=tag,
-                out_dir=out_dir,
-                timeline_name=timeline_name,
-            )
-
-        sess = session()
-        project = sess.project()
-        timeline = _timeline_of(project, timeline_name)
-
-        target_dir = Path(out_dir).expanduser() if out_dir else temp_dir()
-        target_dir.mkdir(parents=True, exist_ok=True)
-
-        page_switch = None
-        try:
-            page_switch = sess.ensure_page("color")
-        except Exception:  # noqa: BLE001 - 切页失败也尝试导出
-            page_switch = None
-
-        slug = f"{tag}_{timestamp_slug()}".replace(" ", "_")
-        path = target_dir / f"{slug}.{file_format}"
-
-        exported = False
-        try:
-            exported = bool(project.ExportCurrentFrameAsStill(str(path)))
-        except Exception as exc:  # noqa: BLE001
-            raise ApiFailureError(
-                f"导出当前帧失败：{exc}",
-                hint="确认界面停在调色页、播放头在某片段上，且导出目录可写。",
-            ) from exc
-
-        if not exported or not path.exists():
-            raise ApiFailureError(
-                "ExportCurrentFrameAsStill 没有产出文件。",
-                hint=(
-                    "常见原因：当前页面不是调色页、播放头不在任何片段上、"
-                    "或输出目录不存在/无写入权限。也可以手动在调色台右键 → 抓取静帧 后改用 qing_color_export_stills。"
-                ),
-                detail={"expected_path": str(path), "page_switch": page_switch},
-            )
-
-        result: dict[str, Any] = {
-            "file_path": str(path),
-            "size_bytes": path.stat().st_size,
-            "file_format": file_format,
-            "timeline_name": _safe_call(timeline.GetName),
-            "timecode": _safe_call(timeline.GetCurrentTimecode),
-            "page_switch": page_switch,
-        }
-
-        compare_paths: list[str] = []
-        if also_grab_selected:
-            count = 0
-            for track_type, _, item in iter_timeline_items(timeline):
-                if track_type != "video":
-                    continue
-                start_frame = int(_safe_call(item.GetStart) or 0)
-                fps = timeline_fps(project)
-                timecode = frames_to_timecode(start_frame, fps)
-                try:
-                    timeline.SetCurrentTimecode(timecode)
-                except Exception:  # noqa: BLE001
-                    continue
-                time.sleep(0.15)  # 给 Resolve 一点时间刷新画面
-                still = target_dir / f"{slug}_clip{count + 1:02d}.{file_format}"
-                try:
-                    if project.ExportCurrentFrameAsStill(str(still)) and still.exists():
-                        compare_paths.append(str(still))
-                except Exception:  # noqa: BLE001
-                    continue
-                count += 1
-                if count >= compare_count:
-                    break
-            if compare_paths:
-                result["compare_frames"] = compare_paths
-
-        from .mcp_compat import Image
-
-        summary = _vision_summary(result)
-        try:
-            image = Image(path=str(path))
-        except TypeError:  # pragma: no cover - 老版本 SDK 用 data/format
-            image = Image(data=path.read_bytes(), format=file_format)
-
-        return [image, summary]
-
 
 def _grade_detail(*, source: str, timecode: str | None, track: int | None) -> dict[str, Any]:
     """经官方 MCP 读取调色的实际内容（参数偏离值 + ASC CDL 等效值）。
@@ -1148,180 +1021,6 @@ def _grade_detail(*, source: str, timecode: str | None, track: int | None) -> di
         ),
     }
 
-
-def _grab_thumbnail_grid(
-    *,
-    count: int,
-    max_dimension: int,
-    tag: str,
-    out_dir: str | None,
-    timeline_name: str | None,
-) -> Any:
-    """经官方 MCP 取一张缩略图网格（一次覆盖整条时间线的 N 个等距帧）。
-
-    脚本 API 没有"批量取缩略图"这种接口，只能一帧一帧 ``ExportCurrentFrameAsStill``
-    再把图片拼起来；官方 MCP 的 ``get_thumbnails`` 直接返回拼好的网格图，
-    而且**不移动播放头**。
-    """
-
-    import base64
-
-    from .mcp_compat import Image
-
-    try:
-        from . import official_mcp
-    except ImportError as exc:  # pragma: no cover
-        raise OfficialMcpUnavailableError(f"official_mcp 模块不可用：{exc}") from exc
-
-    result = official_mcp.get_thumbnails(
-        source="timeline",
-        count=count,
-        max_dimension=max_dimension,
-    )
-
-    images = result.get("images") or []
-    if not images:
-        raise ApiFailureError(
-            "官方 MCP 的 get_thumbnails 没有返回图像。",
-            hint="确认时间线上有片段、播放头位置有效；也可以改用 grid_count=0 走单帧导出。",
-            detail={"text": (result.get("text") or "")[:400]},
-        )
-
-    image_block = images[0]
-    raw = base64.b64decode(image_block.get("data") or "")
-
-    target_dir = Path(out_dir).expanduser() if out_dir else temp_dir()
-    target_dir.mkdir(parents=True, exist_ok=True)
-    suffix = "jpg" if "jpeg" in (image_block.get("mime_type") or "") else "png"
-    path = target_dir / f"{tag}_grid_{timestamp_slug()}.{suffix}".replace(" ", "_")
-    path.write_bytes(raw)
-
-    header = result.get("text") or ""
-    payload: dict[str, Any] = {
-        "ok": True,
-        "mode": "thumbnail_grid",
-        "file_path": str(path),
-        "size_bytes": len(raw),
-        "grid_header": header,
-        "timeline_name": timeline_name,
-        "measured_from_export": _frame_stats(path),
-        "measurement_caveat": (
-            "这是官方 MCP 渲染的**网格缩略图**：已套用调色与色彩管理，但**不含显示 LUT**，"
-            "每格还被缩放到了很小尺寸。它适合判断「整条时间线的调性是否统一」，"
-            "不适合判断某一帧的高光细节——要看单帧请用 grid_count=0。"
-        ),
-        "reading_hint": (
-            "网格按时间顺序从左到右、从上到下排列，格子上有标注（时间码或片段内帧偏移）。"
-            "先扫一遍找「明显跳出来」的那几格，再用 grid_count=0 单独抓那一帧细看。"
-        ),
-    }
-    return [Image(data=raw, format=suffix), json.dumps(payload, ensure_ascii=False, indent=2)]
-
-
-def _frame_stats(path: Path) -> dict[str, Any] | None:
-    """从导出的静帧里量出可复现的统计量（像素占比、分位数）。
-
-    这些数字是**对导出文件 8 位像素**的统计，不是广播级 IRE / 10bit 码值读数。
-    它解决的是"模型看图爱瞎猜溢出比例"的问题：给它确定的数字，同时说清数字的口径。
-    """
-
-    try:
-        from PIL import Image as _PILImage  # 延迟导入：没装 Pillow 时不影响出图
-    except Exception:  # noqa: BLE001
-        return None
-
-    try:
-        with _PILImage.open(path) as handle:
-            rgb = handle.convert("RGB")
-            width, height = rgb.size
-            histogram = rgb.histogram()
-            total = float(width * height) or 1.0
-
-            def _ratio(channel: int, low: int, high: int) -> float:
-                offset = channel * 256
-                count = sum(histogram[offset + low : offset + high + 1])
-                return round(count / total, 4)
-
-            luma = rgb.convert("L")
-            luma_hist = luma.histogram()
-            cumulative = 0
-            percentiles: dict[str, int] = {}
-            targets = [(5, "p05"), (50, "p50"), (95, "p95")]
-            index = 0
-            for value, count in enumerate(luma_hist):
-                cumulative += count
-                while index < len(targets) and cumulative >= total * targets[index][0] / 100.0:
-                    percentiles[targets[index][1]] = value
-                    index += 1
-            while index < len(targets):
-                percentiles[targets[index][1]] = 255
-                index += 1
-
-            # 饱和度只在小图上估，避免大分辨率静帧耗时；用 HSV 直方图，避开逐像素 Python 循环
-            small = rgb.resize((160, 90)).convert("HSV")
-            saturation_hist = small.histogram()
-            sat_offset = 256 * 2
-            sat_total = float(sum(saturation_hist[sat_offset : sat_offset + 256])) or 1.0
-            sat_sum = sum(
-                value * count
-                for value, count in enumerate(saturation_hist[sat_offset : sat_offset + 256])
-            )
-            mean_saturation = round(sat_sum / sat_total / 255.0, 3)
-
-            return {
-                "source": "导出静帧 8bit 像素统计（非示波器 IRE 读数）",
-                "resolution": f"{width}x{height}",
-                "clip_high_ratio": _ratio(0, 250, 255),
-                "clip_low_ratio": _ratio(0, 0, 5),
-                "per_channel_clip_high": {
-                    "R": _ratio(0, 250, 255),
-                    "G": _ratio(1, 250, 255),
-                    "B": _ratio(2, 250, 255),
-                },
-                "per_channel_clip_low": {
-                    "R": _ratio(0, 0, 5),
-                    "G": _ratio(1, 0, 5),
-                    "B": _ratio(2, 0, 5),
-                },
-                "luma_percentiles": percentiles,
-                "mean_saturation": mean_saturation,
-            }
-    except Exception:  # noqa: BLE001 - 统计失败不影响看图
-        return None
-
-
-def _vision_summary(result: dict[str, Any]) -> str:
-    """给多模态模型的一段中文审片提示 + 结构化元数据（纯文本块）。"""
-
-    import json
-
-    stats = _frame_stats(Path(result["file_path"])) if result.get("file_path") else None
-
-    payload: dict[str, Any] = {
-        "ok": True,
-        "preview": result,
-        "measured_from_export": stats,
-        "measurement_caveat": (
-            "这张 PNG 是「显示参考」：它经过 Resolve 的显示变换与缩放，用的是 8 位像素，"
-            "**不是示波器读数**。不要声称它是 IRE 或 10bit 码值（0–1023），"
-            "也不要用它宣称『高光溢出了 N% 』——要精确判断请让用户在 Resolve 里看波形图（开 Extents）"
-            "与 Parade；这里的 clip_*_ratio 只用来判断『有没有大面积死白/死黑』这个数量级。"
-        ),
-        "review_checklist": [
-            "曝光：整体是偏暗还是偏亮？暗部有没有细节、高光有没有成片死白（参考 clip_high_ratio / clip_low_ratio 的量级）",
-            "高光：天空、窗光、额头高光是否已经连成一片；若是，Gain 往回收，或用 Highlights 取回",
-            "肤色：面部是否偏绿/偏青（向品红 Tint）、偏黄（降 Temp）、饱和度是否自然",
-            "对比与黑位：Parade 里三色高度差就是对比；暗部细则靠 Lift，别把黑位压死",
-            "构图：主体位置、安全框（Action 90% / Title 80%）、字幕区是否被遮挡",
-        ],
-        "next_step_hint": (
-            "把观察转成具体参数再动手：欠曝→Gamma 往右（暗部也可抬 Shadows）；"
-            "高光溢出→Gain 往左 / Highlights 负值；偏绿→Tint 向品红；"
-            "对比不足→Contrast + Pivot；暗部偏色→Lift，高光偏色→Gain，整体偏色→Offset。"
-            "改完再抓一次帧做对比，别说『看起来好多了』就结束，要给下一组数值。"
-        ),
-    }
-    return json.dumps(payload, ensure_ascii=False, indent=2)
 
 
 def _safe_call(fn: Any, *args: Any) -> Any:

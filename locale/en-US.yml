@@ -7,11 +7,11 @@
 meta:
   title: Happy Qingqing
   description: >-
-    Connects DeepSeek Harness to DaVinci Resolve Studio: 62 tools for environment
-    checks, media archiving, timeline editing, color nodes with LUT/DRX, Fusion
-    comps, and the Deliver queue, plus full inheritance of the official Resolve
-    MCP's 18 capabilities. Bulk writes save the project and duplicate the timeline
-    first.
+    Tri-Mode bridge (Official Resolve MCP + CLI-Anything + Native Scripting API)
+    connecting DeepSeek Harness to DaVinci Resolve Studio 21.2: 71 tools covering
+    media archiving, precision editing, color nodes & Auto Color/CDL, audio AI,
+    transcription & subtitles, multicam, photo albums, Fusion, Deliver, native
+    image inlining, and preview-bundle diffing.
   detail: docs/DETAIL.md
 
 config:
@@ -30,10 +30,21 @@ config:
   enabled:
     label: Enable the plugin
     description: Turning this off hides every tool immediately while the plugin stays installed.
+  inlinePreviewImages:
+    label: Inline preview images
+    description: Automatically attach rendered frames, grids, and diffs via DSH attachments when the active model accepts image input.
+  enableCliEscalation:
+    label: Enable CLI-Anything toolchain
+    description: Allow allowlisted FFmpeg exports, batch render dispatch, and cli-anything-davinci-resolve subcommands.
+  ffmpegPath:
+    label: FFmpeg path
+    description: Leave empty to auto-detect on PATH.
+  ffprobePath:
+    label: FFprobe path
+    description: Leave empty to auto-detect on PATH.
 
 tools:
   qing_resolve_health: Resolve environment self-check
-  qing_resolve_version: Read the Resolve version
   qing_project_overview: Project and timeline overview
   qing_open_page: Switch the Resolve page
   qing_media_scan_folder: Preview a media folder
@@ -57,13 +68,12 @@ tools:
   qing_timeline_set_track_state: Lock or enable a track
   qing_timeline_delete_clips: Delete timeline clips in bulk
   qing_timeline_export: Export an interchange format (AAF/EDL/FCPXML/OTIO…)
-  qing_color_inspect_nodes: Inspect the node graph
+  qing_color_inspect_nodes: Audit node graph consistency across clips
   qing_color_label_nodes: Label nodes and set their color
   qing_color_set_lut: Apply a 3D LUT to a node
   qing_color_set_node_enabled: Enable or bypass a node
   qing_color_copy_grade: Copy a grade across clips
   qing_color_apply_drx: Apply a .drx PowerGrade
-  qing_color_grab_frame: Export the current frame for review
   qing_fusion_inspect: Inspect a Fusion comp
   qing_fusion_add_tool: Add a Fusion node
   qing_fusion_set_input: Change a Fusion node input
@@ -94,3 +104,14 @@ tools:
   qing_official_describe_grade: "Describe the actual grade"
   qing_official_get_image: "Render a single frame"
   qing_official_get_thumbnails: "Render a thumbnail grid"
+  qing_toolchain: "Local toolchain and safe batching"
+  qing_preview_bundle: "Preview bundle cache, pixel diff, and recipes"
+  qing_color_auto: "Auto Color and native CDL (21.2)"
+  qing_edit_ops: "Precision timeline edit ops (21.1-21.1.2)"
+  qing_audio_ai: "Audio AI and loudness tools (21.0-21.1.2)"
+  qing_transcription: "Transcription and auto subtitles (21.0-21.1.2)"
+  qing_multicam: "Multicam and auto alignment (21.1)"
+  qing_effects: "Native effects catalog and stack (21.1.2)"
+  qing_media_ai: "Media AI analysis and selections (21.0-21.0.4)"
+  qing_photo_album: "Photo album workflow (21.1.2)"
+  qing_dctl_presets: "DCTL validation/encryption and presets (21.1)"

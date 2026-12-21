@@ -323,7 +323,7 @@ def find_item_by_index(timeline: Any, index: int, *, track_type: str = "video") 
     items = timeline.GetItemListInTrack(track_type, 1) or []
     if index >= len(items):
         raise ApiFailureError(
-            f"video 轨道 1 上只有 {len(items)} 个片段，序号 {index} 越界。",
+            f"{track_type} 轨道 1 上只有 {len(items)} 个片段，序号 {index} 越界。",
             hint="先用 qing_timeline_inspect 查看时间线上实际有哪些片段。",
         )
     return items[index]

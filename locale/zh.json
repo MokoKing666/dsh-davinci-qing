@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "快乐青青",
-    "description": "把 DeepSeek Harness 连到 DaVinci Resolve Studio：62 个工具覆盖环境自检、媒体归档、时间线剪辑、调色节点与 LUT/DRX、Fusion 合成、Deliver 渲染队列，并完整继承官方 Resolve MCP 的 18 项能力。批量写入前自动保存工程并复制备份时间线。",
+    "description": "三模架构（官方 Resolve MCP + CLI-Anything + 原生脚本 API）连接 DeepSeek Harness 与 DaVinci Resolve Studio 21.2：71 个工具覆盖环境自检、媒体归档、时间线精剪、调色节点与 Auto Color/CDL、音频 AI、转写字幕、多机位、照片相册、Fusion 与 Deliver 渲染队列，并支持原生图像内联审片与预览包对比。",
     "detail": "docs/DETAIL.md"
   },
   "config": {
@@ -24,11 +24,26 @@
     "enabled": {
       "label": "启用插件",
       "description": "关闭后全部工具立即消失，但插件仍保持安装。"
+    },
+    "inlinePreviewImages": {
+      "label": "内联预览图到模型上下文",
+      "description": "开启后，当当前模型支持视觉输入且宿主提供 attachments 服务时，自动内联单帧/网格/差分图像。"
+    },
+    "enableCliEscalation": {
+      "label": "启用 CLI-Anything 外部工具链",
+      "description": "允许白名单化的 FFmpeg 转码、批量渲染投递与 cli-anything-davinci-resolve 子命令。"
+    },
+    "ffmpegPath": {
+      "label": "FFmpeg 路径",
+      "description": "留空则从 PATH 自动探测。"
+    },
+    "ffprobePath": {
+      "label": "FFprobe 路径",
+      "description": "留空则从 PATH 自动探测。"
     }
   },
   "tools": {
     "qing_resolve_health": "Resolve 环境自检",
-    "qing_resolve_version": "读取 Resolve 版本",
     "qing_project_overview": "工程与时间线总览",
     "qing_open_page": "切换 Resolve 页面",
     "qing_media_scan_folder": "预扫素材目录",
@@ -52,13 +67,12 @@
     "qing_timeline_set_track_state": "设置轨道锁定/启用",
     "qing_timeline_delete_clips": "批量删除时间线片段",
     "qing_timeline_export": "导出交换格式（AAF/EDL/FCPXML/OTIO…）",
-    "qing_color_inspect_nodes": "解析片段节点树",
+    "qing_color_inspect_nodes": "批量检查节点树一致性",
     "qing_color_label_nodes": "给节点打标签与色标",
     "qing_color_set_lut": "在节点上挂载 3D LUT",
     "qing_color_set_node_enabled": "启用/旁通节点",
     "qing_color_copy_grade": "批量复制调色",
     "qing_color_apply_drx": "应用 .drx 预设（PowerGrade）",
-    "qing_color_grab_frame": "导出当前帧做视觉审片",
     "qing_fusion_inspect": "查看片段 Fusion 合成",
     "qing_fusion_add_tool": "添加 Fusion 节点",
     "qing_fusion_set_input": "修改 Fusion 节点属性",
@@ -88,6 +102,17 @@
     "qing_official_install_extras": "下载安装 Extras 包",
     "qing_official_describe_grade": "读调色实际内容",
     "qing_official_get_image": "渲染单帧画面",
-    "qing_official_get_thumbnails": "渲染缩略图网格"
+    "qing_official_get_thumbnails": "渲染缩略图网格",
+    "qing_toolchain": "本机工具链与安全批处理",
+    "qing_preview_bundle": "预览包缓存、像素对比与配方",
+    "qing_color_auto": "Auto Color 与原生 CDL（21.2）",
+    "qing_edit_ops": "时间线精剪操作（21.1–21.1.2）",
+    "qing_audio_ai": "音频 AI 与响度处理（21.0–21.1.2）",
+    "qing_transcription": "音频转写与自动字幕（21.0–21.1.2）",
+    "qing_multicam": "多机位剪辑与自动对齐（21.1）",
+    "qing_effects": "原生效果列表与增删（21.1.2）",
+    "qing_media_ai": "素材 AI 分析与选中项（21.0–21.0.4）",
+    "qing_photo_album": "照片相册工作流（21.1.2）",
+    "qing_dctl_presets": "DCTL 校验加密与渲染预设/快导（21.1）"
   }
 }

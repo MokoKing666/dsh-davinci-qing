@@ -77,24 +77,6 @@ def register(server: Any) -> None:
 
     @qing_tool(
         server,
-        name="qing_resolve_version",
-        title="读取 Resolve 版本",
-        summary="读取 DaVinci Resolve 的产品名、版本号、是否需要 Studio 授权，以及当前所在页面。",
-        side_effect=SideEffect(effect="只读，不改动工程。", when="需要按版本决定能力（如 v19/v20/v21 差异）时。"),
-        read_only=True,
-        idempotent=True,
-    )
-    def qing_resolve_version() -> dict[str, Any]:
-        """读取版本与页面。"""
-
-        sess = session()
-        info = sess.version()
-        info["current_page"] = sess.current_page()
-        info["external_scripting_preference"] = detect_external_scripting_preference()
-        return ok(info)
-
-    @qing_tool(
-        server,
         name="qing_project_overview",
         title="工程与时间线总览",
         summary=(
@@ -232,8 +214,9 @@ def _official_mcp_status() -> dict[str, Any]:
 
     status = official_mcp.availability()
     status["unlocks"] = [
-        "qing_color_inspect_nodes(include_grade_detail=true) —— 读参数实际取值与 ASC CDL 等效值",
-        "qing_color_grab_frame(grid_count=N) —— 一次拿到整条时间线的缩略图网格",
+        "qing_official_describe_grade —— 读单镜头调色参数实际取值与 ASC CDL 等效值",
+        "qing_official_get_image / qing_official_get_thumbnails —— 不移动播放头渲染单帧（支持 ROI）与缩略图网格",
+        "qing_preview_bundle —— 跨状态预览包缓存、像素 diff 与可复用配方",
     ]
     if not status.get("available"):
         status["hint"] = (

@@ -46,9 +46,17 @@ export interface Config {
     env?: Record<string, string>;
     /** 关掉这个开关可以临时禁用全部工具而不卸载插件。 */
     enabled?: boolean;
+    /** 是否自动把单帧/缩略图网格/预览包图像通过 DSH attachments 内联给多模态模型。 */
+    inlinePreviewImages?: boolean;
+    /** 是否允许 CLI-Anything 外部工具升级（ffmpeg_export / batch_render / cli_anything_exec）。 */
+    enableCliEscalation?: boolean;
+    /** 可选：显式指定 ffmpeg 路径。 */
+    ffmpegPath?: string;
+    /** 可选：显式指定 ffprobe 路径。 */
+    ffprobePath?: string;
 }
 /** 配置默认值。 */
-export declare const CONFIG_DEFAULTS: Required<Pick<Config, 'toolTimeoutMs' | 'startupTimeoutMs' | 'failOnStartupError' | 'enabled'>>;
+export declare const CONFIG_DEFAULTS: Required<Pick<Config, 'toolTimeoutMs' | 'startupTimeoutMs' | 'failOnStartupError' | 'enabled' | 'inlinePreviewImages' | 'enableCliEscalation'>>;
 /**
  * 统一的输出 schema：结构化结果本身就是 JSON。
  *

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""全工具冒烟测试：对 62 个工具各打一次最小调用，确保没有"未预期崩溃"。
+"""全工具冒烟测试：对 71 个工具各打一次最小调用，确保没有"未预期崩溃"。
 
 判定标准：
 * ``ok=true``            → 工具正常工作；
@@ -52,7 +52,6 @@ KNOWN_ERRORS = {
 
 CASES: list[tuple[str, dict]] = [
     ("qing_resolve_health", {}),
-    ("qing_resolve_version", {}),
     ("qing_project_overview", {"include_timeline_items": True}),
     ("qing_open_page", {"page": "color"}),
     ("qing_media_scan_folder", {"folder": str(MEDIA)}),
@@ -89,9 +88,26 @@ CASES: list[tuple[str, dict]] = [
     # copy_grade 放在 delete_clips 之前，保证时间线上仍有多个片段
     ("qing_color_copy_grade", {"whole_timeline": True}),
     ("qing_color_apply_drx", {"drx_path": str(DRX), "scope": "whole_timeline"}),
-    ("qing_color_grab_frame", {"tag": "smoke"}),
-    # grid_count>0 走官方 MCP；模拟器下禁用，预期 official_mcp_unavailable
-    ("qing_color_grab_frame", {"tag": "smoke_grid", "grid_count": 4}),
+    # Tier 2 CLI-Anything 工具
+    ("qing_toolchain", {"action": "discover"}),
+    ("qing_preview_bundle", {"action": "capture", "recipe": "smoke-bundle", "root_dir": str(_TMP / "bundles"), "prefer_native": True}),
+    ("qing_preview_bundle", {"action": "list", "root_dir": str(_TMP / "bundles")}),
+    ("qing_preview_bundle", {"action": "latest", "recipe": "smoke-bundle", "root_dir": str(_TMP / "bundles")}),
+    # Tier 3 Resolve 21.0–21.2 工具（9 个）
+    ("qing_color_auto", {"action": "get_enabled", "item_index": 0}),
+    ("qing_color_auto", {"action": "get_cdl", "item_index": 0, "node_index": 1}),
+    ("qing_edit_ops", {"action": "get_blanking"}),
+    ("qing_edit_ops", {"action": "delete_gaps"}),
+    ("qing_audio_ai", {"action": "normalize_modes"}),
+    ("qing_audio_ai", {"action": "analyze_levels", "item_index": 0}),
+    ("qing_transcription", {"action": "get"}),
+    ("qing_transcription", {"action": "subtitles_status"}),
+    ("qing_multicam", {"action": "smart_switch", "options": {}}),
+    ("qing_effects", {"action": "list", "media_type": "video"}),
+    ("qing_media_ai", {"action": "selected_clips", "scope": "media_pool"}),
+    ("qing_photo_album", {"action": "count"}),
+    ("qing_dctl_presets", {"action": "validate_dctl", "dctl_source": "__DEVICE__ float3 transform(int p_Width, int p_Height, int p_X, int p_Y, float p_R, float p_G, float p_B){ return make_float3(p_R,p_G,p_B); }"}),
+    ("qing_dctl_presets", {"action": "audio_render_formats"}),
     ("qing_fusion_inspect", {}),
     ("qing_fusion_add_tool", {"tool_type": "TextPlus", "inputs": [{"name": "StyledText", "value": "青青"}]}),
     ("qing_fusion_set_input", {"tool_name": "TextPlus1", "inputs": [{"name": "Size", "value": 0.07}]}),

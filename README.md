@@ -1,162 +1,140 @@
-# 快乐青青 · dsh-davinci-qing
+<div align="center">
 
-> **让青青住进你的dsh** —— 为创作者打造的 DaVinci Resolve Studio 双通道深度工作流自动化引擎（`v1.0.4` · 62 个原子工具）。
+<img src="docs/preview.svg" alt="dsh-davinci-qing preview" width="840" />
 
----
+# 快乐青青 · `dsh-davinci-qing` v2.0.0
 
-## 为什么做这个项目
+**让青青住进你的 dsh。**
 
-在日常的商业拍摄与高强度后期制作中，真正消耗创作者心力的，往往不是审美判断与叙事决策本身，而是前期素材的分类归档、多机位轨道整理、基础还原节点挂载，以及反复核对导出参数这些高度重复的机械性劳动。
+把 DeepSeek Harness 接到 DaVinci Resolve Studio 21.2——从素材入库、精剪整理、调色审片到批量交付，尽量把重复操作留在后台，让你把注意力留给画面本身。
 
-我们一直在思考：**如果 AI 不再只是停留在对话框里给出建议，而是真正理解时间线的结构、看懂调色节点树的逻辑，并安全地替你完成这些繁琐的前置工作，后期体验会发生怎样的改变？**
+[简体中文](README.md) · [English](README.en.md) · [工具目录](docs/TOOLS.md) · [更新日志 / Release](https://github.com/MokoKing666/dsh-davinci-qing/releases)
 
-**快乐青青（`dsh-davinci-qing`）** 正是为了解决这个问题而生。它将 DeepSeek Harness (DSH) 直接接入 **DaVinci Resolve Studio**，把素材入库、时间线编排、节点级调色、Fusion 合成与交付队列封装为 **62 个可安全调用的 `qing_*` 原子工具**。你只需要用自然语言描述创作意图，它就能在你的工程里精准落地。
-
----
-
-## 双通道系统架构
-
-项目采用 **“Cordis TypeScript 轻量转发壳 + Python 常驻桥接运行时”** 架构，并在底层并行打通了达芬奇的两条官方通信通道：
-
-```text
-DSH (Cordis)
-   │  ctx.tools.register(...)  ← 62 个 qing_* 工具（Python 单源生成 Schema，零漂移）
-   ▼
-dist/index.js  (TypeScript 壳：纯转发，不实现业务逻辑)
-   │  stdio JSON-RPC
-   ▼
-lib/resolve_bridge.py  (常驻 Python 运行时)
-   ├── 通道一：External Scripting API (DaVinciResolveScript / fusionscript) ──→ 43 个核心工程工具
-   └── 通道二：Resolve 官方原生 MCP (ResolveMCP.exe · Studio 21.1+)       ──→ 19 个增强感知与生成工具
-```
-
-- **双通道并行互补**：脚本 API 负责高可靠、带快照保护的工程与时间线操作；官方 MCP 层则补齐了脚本 API 结构上无法触及的能力（如读取节点参数的**实际取值与 ASC CDL**、不移动播放头渲染**任意时间码单帧与 ROI 局部放大**、生成**整条时间线缩略图网格**，以及动态生成 `.cube` LUT 与 `.dctl` 着色器）。当官方 MCP 不可用时，基础 43 个工具仍可独立稳定运行。
-- **单源 Schema 零漂移**：全部 62 个工具的 JSON Schema 均由 Python 侧动态生成并推给 DSH，TypeScript 壳内不维护第二份重复定义。
+</div>
 
 ---
 
-## 核心能力（七大模块 · 62 个原子工具）
+## 为什么做 v2.0.0
 
-### 1. 环境与工程诊断（4 个工具）
-- **七项链路自检（`qing_resolve_health`）**：自动探测脚本路径、动态库导入、IPC 连通性、Studio 授权状态、当前工程与时间线及外部脚本开关配置，同步检测官方 MCP 可用性，失败时提供明确的中文排查步骤。
-- **工程全局总览与页面直达**：一键读取工程帧率、分辨率、色彩科学配置及轨道拓扑，支持在 `media` / `cut` / `edit` / `fusion` / `color` / `fairlight` / `deliver` 七大工作区之间无缝切换。
+上一版（`v1.0.6`）已经能帮创作者跑通不少重复活，但在实际使用里我们遇到了三个挺具体的问题：
 
-### 2. 媒体池与智能归档（8 个工具）
-- **只读预扫与递归入库**：导入前先扫描磁盘目录统计视频/音频/静帧数量与总体积，支持递归入库并按机位（`by_camera`）、日期（`by_date`）、类型或关键词自动创建子素材箱分类归档（补齐达芬奇原生 Smart Category 不支持机位与日期分类的短板）。
-- **元数据真实表头闭环**：先导出元数据 CSV 并自动兼容 Windows 下的 **UTF-16 LE + BOM** 编码回读真实列名，再批量写入 Scene、Take、Camera # 等字段，杜绝键名猜错导致的静默失效；支持将素材标记区间批量转为子剪辑。
+1. **DSH `0.3.0-rc` 兼容卡住了**：旧版 `engines.dsh` 停在 `<0.3.0-0`，且工具入参里带着 101 处不被 DSH 严格 JSON Schema 子集接受的关键词（`minimum` / `maximum` / `anyOf` 等）。
+2. **模型其实“看不见”自己导出的帧**：旧桥接层在读取 MCP 结果时只留了文本块，把 `get_image` 和 `get_thumbnails` 返回的图像直接丢了；TS 壳也没有接通 DSH 原生附件内联。
+3. **三条通道混在一起，职责不够清晰**：官方 Resolve MCP（`ResolveMCP.exe`）已经提供了高质量的单帧渲染、缩略图网格和调色参数读取，但旧版同时留着功能重叠的包装；而 Resolve 21.0–21.2 新增的一批实用能力（Auto Color、原生 CDL、精剪删空隙/静音、音频 AI、转写字幕、多机位、照片相册、DCTL 校验），以及 FFmpeg/FFprobe 批处理、预览包缓存与前后像素对比，还没有统一进同一套流程。
 
-### 3. 时间线精剪与工业交换格式（13 个工具）
-- **多轨道精准编排**：支持新建指定规格的时间线（涵盖 1080×1920 竖屏商业短片与各类电影画幅）、轨道追加或按 `record_frame` 精准插入、批量修改变换属性（Zoom、Pan/Tilt、Crop、Dynamic Zoom）。
-- **彩色标记与字幕同步**：支持 16 色标记的批量读写与按条件清理（支持 `dry_run` 预览），支持导入 SRT 字幕或直接通过时间码列表生成字幕轨。
-- **17 种工业级交换格式导出**：原生支持 `AAF`、`DRT`、`EDL`、`FCP7 XML`、`FCPXML (1.8–1.10)`、`OTIO`、`ALE / ALE+CDL`、`Dolby Vision (2.9–5.1)`、`HDR10` 等 17 种标准工程交换格式。
+所以在 **v2.0.0**，我们老老实实重做了分工：能交给官方的交给官方，官方做不到的交给 CLI-Anything，这两层覆盖不到的再由原生脚本 API 补上。
 
-### 4. Color 节点级调色与视觉闭环（7 个工具）
-- **稳定标签寻址（`qing_color_label_nodes`）**：针对达芬奇删除节点后全树重编号的特性，支持为关键节点打上语义标签与色标，实现跨操作的稳定节点定位；开启 `include_grade_detail=true` 时可并行读取节点内工具参数实际取值与 ASC CDL 等效值。
-- **预设挂载与跨片段复制**：支持按 `node_label` 或序号挂载 `.cube` / `.ilut` / `.olut` 3D LUT、按单片段 / 颜色标签组 / 整条时间线批量应用 `.drx` PowerGrade 预设，以及跨片段复制完整节点树。
-- **帧截图与缩略图网格审片（`qing_color_grab_frame`）**：支持导出当前播放头画面并附带死白/死黑面积、亮度分位与饱和度像素统计（同时支持调用官方层生成最多 48 帧的时间线缩略图网格），帮助多模态模型对照审片清单检视曝光、高光、肤色、黑位与构图。
+## 三模架构：谁最擅长，就交给谁
 
-### 5. Fusion 程序化合成（3 个工具）
-- **节点检视与参数驱动**：支持读取合成内的节点拓扑与输入值，动态添加 `TextPlus`、`Transform`、`ColorCorrector`、`Merge`、`Blur` 等 21 种白名单节点并批量修改文本、字号、坐标与颜色输入，同时在返回值中明确标识 `connected_to_output` 连线状态。
+`dsh-davinci-qing` 现在按一条明确的优先级来路由，共 **71 个工具**（并保留去重后的清晰边界）：
 
-### 6. Deliver 交付与防覆盖队列（8 个工具）
-- **本机格式与预设探测**：实时读取当前工作站支持的渲染格式（实测 23 种）、编解码器矩阵与本机渲染预设（实测 39 个），支持绕过预设直接配置 24 项底层 `RenderSettings` 参数。
-- **安全入队与异步渲染**：支持 `overwrite` / `unique` / `fail` 三种同名文件保护策略，防止批量出片时静默覆盖已有成片；入队与启动渲染分离，支持异步轮询渲染进度与中断清理。
+| 层级 | 通道 | 数量 | 负责什么 |
+| --- | --- | --- | --- |
+| **Tier 1 · 官方优先** | 官方 Resolve MCP（`qing_official_*`） | 19 | 覆盖官方 18 项能力：不移动播放头渲染单帧（支持 `roi_*` 局部放大）、缩略图网格、单镜头实际调色参数与 ASC CDL（`describe_grade`）、LUT/DCTL 读写与生成、沙箱/完全权限脚本、实时 API 存根与文档、Extras 包 |
+| **Tier 2 · CLI-Anything** | `qing_toolchain` / `qing_preview_bundle` + `agent-harness`（`dsh-qing` / `cli-anything-davinci-resolve`） | 2 | 白名单化探测 Resolve / FFmpeg / FFprobe / uv；预设式 FFmpeg 转码抽帧与批量渲染投递；`preview-bundle/v1` 指纹缓存、8-bit 像素统计、MAE/RMSE/PSNR 前后对比差分图与可复用配方 |
+| **Tier 3 · 原生脚本 API** | 其余 `qing_*`（含 9 个 Resolve 21.0–21.2 新工具） | 50 | 工程总览、媒体池智能分箱/元数据/子剪辑、时间线精剪（`qing_edit_ops`）、多机位（`qing_multicam`）、效果栈（`qing_effects`）、音频 AI（`qing_audio_ai`）、转写与自动字幕（`qing_transcription`）、素材 AI 与选中项（`qing_media_ai`）、照片相册（`qing_photo_album`）、DCTL 校验与快导（`qing_dctl_presets`）、Auto Color 与原生 CDL（`qing_color_auto`）、跨镜头节点一致性检查、Fusion 与 Deliver 队列 |
 
-### 7. 官方 MCP 增强层（19 个工具 · 需 Studio 21.1+）
-- **深度调色读取与动态生成**：完整继承官方 `ResolveMCP.exe` 的 18 项能力，支持读取调色实际参数与 ASC CDL、按任意时间码渲染单帧与 **ROI 局部放大图**（不移动播放头）、生成多帧时间线概览网格、在线编写/热更新 `.dctl` 着色器代码以及通过 Python 数学函数逐格点生成 `.cube` 3D LUT。
-- **实时 API 检索与进程拉起**：支持在本机 `.pyi` 存根中正则检索官方 API 签名、查阅开发者文档、一键拉起 Resolve 进程，以及在受控条件下执行沙箱 Python 脚本。
+### 这次减掉了什么
 
----
+为了不让模型在两个差不多的工具之间反复犹豫，我们主动删掉了两个冗余工具：
 
-## 安全机制：四重工程护栏
+- 删除 `qing_resolve_version` → 由 `qing_resolve_health` / `qing_official_status` 统一给出。
+- 删除 `qing_color_grab_frame` → 单帧与缩略图网格走官方 `qing_official_get_image` / `qing_official_get_thumbnails`；前后对比、缓存与配方走 `qing_preview_bundle`（官方 MCP 不可用时自动退回 Resolve 21.2 原生 `ExportFrame`）。
+- 保留 `qing_color_inspect_nodes`，但定位收窄为**跨时间线批量检查节点标签/色标/LUT 一致性**；单镜头实际参数与 CDL 优先走 `qing_official_describe_grade`。
 
-在真实商业项目中，任何不可逆的工程误操作都是灾难性的。`dsh-davinci-qing` 在底层内置了四重安全护栏：
+## 为创作者守住的几件事
 
-1. **强制工程存盘与时间线快照（Checkpoint）**：所有涉及时间线剪辑、调色节点树与 Fusion 合成修改的 **10 个核心写入工具**，在执行前均会强制触发 `project.SaveProject()`，自动克隆一条带时间戳的备份时间线（`[Backup_HHMMSS]_原时间线名`），随后切回原时间线再执行操作。若备份创建失败，系统默认拒绝执行。
-2. **26 项 Pre-flight 写入前预检**：在向达芬奇发送任何修改指令前，一次性校验轨道越界、轨道锁定状态、帧号范围、节点索引与标签存在性、本地路径合法性及输出文件冲突；预检不通过绝不产生半成品写入，并一次性返回所有违规项与中文修复建议。
-3. **覆盖前回读与全量审计日志**：挂载新 LUT、切换节点启用状态、修改节点标签或导出工程文件时，系统均会回读并返回被替换前的原始状态（如 `replaced_luts`、`previous_enabled`）；每一次检查点创建与破坏性写入均会结构化记录至 `~/.dsh-davinci-qing/audit.jsonl`（支持通过 `QING_STATE_DIR` 自定义）。
-4. **内置模拟器隔离（`QING_DAVINCI_FAKE=1`）**：内置完整的 Resolve 对象模型替身模拟器，开启后所有读写测试均在隔离环境中运行，完全不触碰真实工程（官方 MCP 层同步禁用）。
+- **四重安全护栏**：所有批量写入/覆盖类工具在执行前都会先 `SaveProject()` 并复制 `[Backup_HHMMSS]_原时间线名` 作为检查点；预检拦截越界轨道、锁定轨道与缺失文件；覆盖前尽量回读原值；所有变异操作写入 `~/.dsh-davinci-qing/audit.jsonl`。
+- **把图片真正递到模型眼前**：在支持视觉输入且提供 `attachments` 服务的 DSH `0.3.x` 宿主中，`qing_official_get_image`、`qing_official_get_thumbnails` 与 `qing_preview_bundle` 会把图片原生内联为 `ImageBlock`；如果是纯文本模型或关闭了 `inlinePreviewImages`，则安静退回文本和文件路径。
+- **不说大话的像素统计**：导出帧附带的死白/死黑占比、亮度分位、饱和度与 MAE/RMSE/PSNR 差分都来自 **8-bit 显示参考图**。它们适合帮你快速判断方向和变化幅度，**不是广播级示波器 IRE 或 10-bit 码值**；最终曝光判断请一定回到 Resolve 的波形图与 Parade。
+- **零任意 Shell 注入**：`qing_toolchain` 只允许白名单里的 `ffmpeg`、`ffprobe`、`ResolveMCP` 与固定子命令前缀，用 argv 列表执行，不拼 Shell 字符串。
+- **老版本友好降级**：DSH 侧 `failOnStartupError` 默认 `false`，缺 Python 依赖时只告警不拖垮宿主；Resolve 低于 21.2 的接口会返回清晰的 `unsupported` 中文提示。
 
----
+## DSH `0.3.0-rc` 兼容细节
 
-## 能力边界与真机验证
-
-我们坚持如实呈现工具的能力边界，不让模型做做不到的承诺：
-- **原生撤销栈限制**：达芬奇外部脚本操作**不进入 Ctrl+Z 撤销历史栈**，回滚请直接使用自动生成的 `[Backup_HHMMSS]` 备份时间线。
-- **未开放接口的功能**：官方脚本 API 目前未开放调色台**限定器（Qualifier）取色**、**Power Window 窗口绘制**、**跟踪器（Tracker）解算**以及 **Fusion 节点自动连线**（脚本 `AddTool` 新建的节点默认未连线，需在 Fusion 页面手动接入 `MediaOut`）。
-- **截图非硬件示波器**：截图工具返回的是 8-bit 显示参考图像与像素统计，不含硬件级 IRE / 0–1023 刻度；精确信号过冲判断请在达芬奇内开启波形图（并打开 `Extents`）。
-- **渲染控制红线**：插件不会擅自修改 Resolve 全局偏好设置，也不会未经确认自行启动渲染。
-
-> **真机实测与九道验收门禁**：本项目已在 **Windows 11 · DaVinci Resolve Studio 21.2.0.5 · Python 3.13** 环境下完成全链路实机验证（通过 7 项环境自检、23 种渲染格式与 39 个预设探测、官方 MCP 18 项工具连通、ROI 单帧与 2×3 缩略图网格核验），并通过了含 32 项单元测试、65/65 全工具冒烟、Schema 合法性与 DSH 插件规范审计在内的全部九道自动化门禁。
-
----
-
-## 环境前置要求
-
-- **软件版本**：**DaVinci Resolve Studio**（v18.5 及以上版本；**官方 MCP 增强层需 Studio 21.1+**）。
-  > *注：免费版 DaVinci Resolve 不开放外部脚本接口与官方 MCP，必须使用 Studio 授权版本。*
-- **运行环境**：Python 3.10+（依赖 `mcp>=1.2,<3`、`pydantic>=2.6,<3`，可选 `Pillow>=10.0` 用于像素统计）、Node.js `>=22`，以及 DeepSeek Harness (`>=0.2.1-rc.2 <0.3.0-0`)。
-- **开启外部脚本权限**：
-  1. 打开 DaVinci Resolve Studio，进入 `DaVinci Resolve` -> `偏好设置 (Preferences)` -> `系统 (System)` -> `常规 (General)`。
-  2. 将 `外部脚本使用 (External scripting using)` 设置为 **`本地 (Local)`**，点击保存后**必须重启 DaVinci Resolve**。
-
----
+- `engines.dsh`: `">=0.2.1-rc.2 <0.4.0-0"`（同时兼容 `0.2.2-rc.5` 与 `0.3.0-rc.4`，排除 `0.4.0-rc.1`）
+- `peerDependencies["@deepseek-ai/dsh-tools"]`: `">=0.1.0 <0.4.0-0"`
+- 全量 71 个工具的 `input_schema` 均由 `lib/resolve_bridge.py` 清洗为 DSH 严格 JSON Schema 子集（`minimum`/`maximum`/`minLength` 等折入 `description`，`anyOf` 转为合规 `oneOf`），`npm run check:spec` 自动门禁校验为 0 违规。
+- `systemPrompt.section` 显式设置 `interpolate: false`，防止模板变量扫描误伤；`SKILL.md` 通过可选的 `ctx.get('skills')` 注册；每个工具都带有安全的 `presentCall(args)` 视图描述。
+- 新增 format-1 市场索引 [`docs/index.json`](docs/index.json)。
 
 ## 快速开始
 
-### 1. 克隆仓库并构建
+### 1. 获取仓库与安装依赖
+
 ```bash
-git clone [https://github.com/MokoKing666/dsh-davinci-qing.git](https://github.com/MokoKing666/dsh-davinci-qing.git)
+git clone https://github.com/MokoKing666/dsh-davinci-qing.git
 cd dsh-davinci-qing
-npm install && npm run build
+
+# 推荐建立独立 .venv 并安装 Python 依赖
+python scripts/setup_venv.py
+
+# 或直接安装到当前解释器
+python -m pip install -r requirements.txt
+
+# 安装 Tier 2 CLI-Anything 命令行（dsh-qing / cli-anything-davinci-resolve）
+python -m pip install -e agent-harness
 ```
 
-### 2. 运行环境自检
-确保 DaVinci Resolve Studio 处于运行状态并已打开任意工程，执行自检脚本验证双通道链路（无达芬奇环境时可加 `--simulate` 参数跑模拟自检）：
+### 2. 在 DaVinci Resolve Studio 中开启外部脚本
+
+打开 `首选项 → 系统 → 常规 → External scripting using`，设为 **Local**，然后**重启 Resolve**。
+
+> 注意：从 Resolve 21.1 起，Blackmagic 仅在 **DaVinci Resolve Studio** 上支持外部 Python 脚本（免费版仅限内置控制台 Lua）。
+
+### 3. 自检与 CLI 使用
+
 ```bash
+# 离线模拟器自检（不需要打开真实 Resolve）
+python check_env.py --simulate
+
+# 连接本机 Resolve 自检
 python check_env.py
+
+# CLI-Anything 命令行（交互 REPL 或结构化 JSON）
+cli-anything-davinci-resolve
+cli-anything-davinci-resolve --json toolchain discover
+cli-anything-davinci-resolve --json media probe path/to/clip.mov
+cli-anything-davinci-resolve --json preview diff before.png after.png --out diff.png
 ```
 
-### 3. 接入 DSH
-将本项目安装至你的 DeepSeek Harness 插件目录（确保加载 `SKILL.md` 与 `dist/index.js`），重启 DSH 后即可唤醒快乐青青。
+Node 侧也提供了轻量入口 `dsh-qing` 与 `cli-anything-davinci-resolve`（见 `package.json` `bin` 字段）。
 
-```bash
-dsh plugin --profile web add github:MokoKing666/dsh-davinci-qing
-```
+## 坦白说，这些限制依然存在
 
----
+1. **`qing_official_run_script` 与 `run_script_unsafe` 会绕过检查点**：它们是官方 MCP 提供的直通脚本通道，调用前请确认自己清楚影响范围。
+2. **模拟器模式下禁用官方 MCP**：设置 `QING_DAVINCI_FAKE=1` 时插件承诺不触碰真实 Resolve，因此官方 MCP 通道会自动关闭。
+3. **没有撤销栈**：Resolve 脚本 API 无法像界面那样 `Ctrl+Z` 回滚，所以请尽量不要关闭自动检查点备份。
+4. **Fusion 节点连线与限定器/跟踪**：脚本 API 目前依然无法自动把新加的 Fusion 节点连到 `MediaOut`，也无法直接操作 HSL Qualifier 或 Power Window 跟踪；插件会在返回里诚实标出 `connected_to_output`。
 
-## 市场收录授权
+## 常用配置项（`cordis.patch.yml`）
 
-This project authorizes [DSH Plugin](https://dsh-plugin.org/) to list this repository and display its plugin information.
+| 配置项 | 默认值 | 说明 |
+| --- | --- | --- |
+| `pythonPath` | `''` | Python 解释器路径；留空按 `.venv` → `python` → `python3` 自动探测 |
+| `toolTimeoutMs` | `180000` | 单次工具调用超时（毫秒） |
+| `startupTimeoutMs` | `60000` | Python 桥启动超时（毫秒） |
+| `failOnStartupError` | `false` | 桥启动失败时是否阻断 DSH 加载 |
+| `inlinePreviewImages` | `true` | 是否在视觉模型下通过 DSH `attachments` 自动内联预览图 |
+| `enableCliEscalation` | `true` | 是否允许 FFmpeg 导出、批量渲染与 `cli_anything_exec` |
+| `ffmpegPath` / `ffprobePath` | `''` | 可选覆盖路径；留空从 `PATH` 自动探测 |
+| `env` | `{}` | 透传环境变量（例如 `{ QING_DAVINCI_FAKE: '1' }` 使用模拟器） |
 
----
+## 仓库结构
 
-## 典型工作流示例
-
-- **前期素材整备与自动分箱**
-  > “先扫描 `D:\Shoot\2026_Commercial` 目录下的素材结构，在媒体池按机位自动分箱导入，然后创建一条 1080×1920 25fps 的竖屏时间线并把 A 机位素材按顺序落轨。”
-- **节点级调色与视觉审片闭环**
-  > “把 `D:\PowerGrades\Kodak2383_Base.drx` 应用到当前时间线所有带 `Orange` 颜色标签的片段上，给第 2 个节点打上 `BALANCE` 标签，然后截取当前帧并生成一张 6 格时间线缩略图网格帮我检查整体曝光与肤色。”
-- **不移动播放头局部放大精检**
-  > “用官方单帧渲染接口导出时间码 `01:00:12:08` 处人物面部的 ROI 局部放大图，确认高光细节有没有溢出。”
-- **安全批量出片**
-  > “读取本机可用的渲染预设，用 `H.265 Master` 预设把当前时间线加入渲染队列，输出到 `D:\Exports`，同名文件策略设为 `unique` 防止覆盖。”
-
----
-
-## 配套文档
-
-- [`SKILL.md`](./SKILL.md) —— DSH 技能声明、触发时机、工作流规范与故障速查
-- [`docs/TOOLS.md`](./docs/TOOLS.md) —— 62 个 `qing_*` 工具的完整参数与返回值文档（自动生成）
-- [`docs/DETAIL.md`](./docs/DETAIL.md) —— 七大模块设计细节、安装配置与安全约定
-- [`docs/tool-schemas.json`](./docs/tool-schemas.json) —— 同源 JSON Schema 定义文件
-- [`docs/manual-notes/`](./docs/manual-notes/) —— 基于《DaVinci Resolve 21.1 Reference Manual》（4351 页）整理的 9 篇带页码核心模块技术笔记
+- `src/index.ts` / `dist/index.js` —— Cordis 插件壳、DSH `0.3.x` 集成与原生 `ImageBlock` 内联
+- `lib/resolve_bridge.py` / `lib/server.py` —— 常驻 JSON-RPC 桥与独立 MCP 服务端
+- `lib/modules/` —— 三模业务模块（含 `official_tools.py`、`toolchain_tools.py`、`preview_bundle_tools.py`、`resolve21_tools.py`、`image_utils.py`）
+- `agent-harness/` —— PEP 420 标准 CLI-Anything 包（`cli_anything.davinci_resolve`）
+- `bin/dsh-qing.mjs` —— Node CLI 转发入口
+- `docs/` —— [`TOOLS.md`](docs/TOOLS.md)、[`tool-schemas.json`](docs/tool-schemas.json)、[`DETAIL.md`](docs/DETAIL.md)、[`index.json`](docs/index.json) 与手册笔记
 
 ---
 
-## 愿景
+<div align="center">
 
-工具进化的终极意义，从来不是替代创作者，而是把那些枯燥、重复、消耗灵感的机械操作彻底剥离出去。
+如果它帮你省下了哪怕半小时整理素材、比对调色或者反复点导出的时间，那就是它存在的意义。
 
 **把繁琐留给工具，把时间留给创作。无限进步。**
+
+</div>

@@ -143,13 +143,13 @@ def _image_result(
 
 
 def _stats(path: Path) -> dict[str, Any] | None:
-    """量一下导出图的像素统计（复用调色模块的实现，口径一致）。"""
+    """Measure reproducible 8-bit pixel statistics via shared image_utils."""
 
     try:
-        from .color_tools import _frame_stats
+        from .image_utils import frame_stats
 
-        return _frame_stats(path)
-    except Exception:  # noqa: BLE001 - 统计失败不影响出图
+        return frame_stats(path)
+    except Exception:  # noqa: BLE001 - stats failure must not block image return
         return None
 
 
@@ -730,11 +730,12 @@ def register(server: Any) -> None:
             "渲染一帧画面并返回图像 + 基本 grade 与色彩科学信息。"
             "**画面已完整调色与色彩管理，但不含显示 LUT**。"
             "超过 `max_dimension` 会自动缩小（默认 1024，上限 4096）。"
-            "\n\n比本插件的 `qing_color_grab_frame` 强的地方："
+            "\n\n优先替代旧单帧截图路径："
             "① 可以指定任意 `timecode` / `frame_offset`，**不移动播放头**；"
             "② `source` 可选整条时间线合成 / 单个片段 / 媒体池素材 / 照片页；"
             "③ 支持 `roi_*` **局部放大**——区域按 `max_dimension` 渲染，裁切真的换来细节，"
             "适合检查高光、噪点、边缘这类小范围问题。"
+            "若需要前后对比 diff 或落盘缓存预览包，请用 `qing_preview_bundle`。"
         ),
         side_effect=SideEffect(
             effect="只读；会起一个官方 MCP 子进程、渲染一帧并写一个图片文件到临时目录。",

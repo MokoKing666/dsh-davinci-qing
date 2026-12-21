@@ -85,9 +85,8 @@ def test_health_ok(fake_env):
 
 
 def test_version_and_overview(fake_env):
-    version = _call("qing_resolve_version")
-    assert version["ok"] is True
-    assert "Studio" in version["product_name"]
+    health = _call("qing_resolve_health")
+    assert health["ok"] is True
 
     overview = _call("qing_project_overview", include_timeline_items=True)
     assert overview["ok"] is True
@@ -448,20 +447,32 @@ def test_color_apply_drx_scopes(fake_env, drx_file):
     assert payload["grade_mode"].startswith("No keyframes")
 
 
-def test_color_grab_frame_returns_image(fake_env):
+def test_preview_bundle_capture_and_diff(fake_env):
     import asyncio
+    from pathlib import Path
+    from PIL import Image
 
     from lib.server import build_server
 
+    tmp_root = Path(os.environ["QING_TEMP_DIR"]) / "unit_bundles"
     server = build_server()
-    result = asyncio.run(server.call_tool("qing_color_grab_frame", {"tag": "unit_test"}))
-    types = [block.type for block in result.content]
-    assert "image" in types, types
+    result = asyncio.run(server.call_tool("qing_preview_bundle", {
+        "action": "capture",
+        "recipe": "unit_test",
+        "root_dir": str(tmp_root),
+        "prefer_native": True,
+    }))
     text_block = next(block for block in result.content if block.type == "text")
     payload = json.loads(text_block.text)
     assert payload["ok"] is True
-    assert Path(payload["preview"]["file_path"]).exists()
-    assert payload["review_checklist"]
+    assert Path(payload["file_path"]).exists()
+    assert payload["measured_from_export"] is not None
+
+    other = Path(os.environ["QING_TEMP_DIR"]) / "other.png"
+    Image.new("RGB", (320, 180), (200, 100, 50)).save(other)
+    diff_res = _call("qing_preview_bundle", action="diff", before=payload["file_path"], after=str(other))
+    assert diff_res["ok"] is True
+    assert diff_res["mae"] > 0
 
 
 # ---------------------------------------------------------------------------

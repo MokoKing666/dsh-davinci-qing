@@ -1,6 +1,8 @@
 import assert from 'node:assert';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const mod = await import(pathToFileURL(join(ROOT, 'dist', 'index.js')).href);
@@ -13,8 +15,11 @@ assert.equal(mod.name, 'dsh-davinci-qing');
 assert.deepEqual(mod.inject, ['tools']);
 assert.equal(typeof mod.apply, 'function');
 
-// 伪造一个最小 Cordis ctx，只实现 tools.register / effect / logger
+// 模拟 DSH 0.3.x 服务（tools / systemPrompt / skills / attachments / llm）
 const registered = new Map();
+const promptSections = [];
+const skillsRegistered = [];
+const savedImages = [];
 const effects = [];
 const logs = [];
 const ctx = {
@@ -32,6 +37,31 @@ const ctx = {
       return () => registered.delete(def.name);
     },
   },
+  systemPrompt: {
+    section(sec) {
+      promptSections.push(sec);
+      return () => {};
+    },
+  },
+  get(svc) {
+    if (svc === 'skills') {
+      return { register: (sk) => { skillsRegistered.push(sk); return () => {}; } };
+    }
+    if (svc === 'attachments') {
+      return {
+        saveImage: async (req) => {
+          savedImages.push(req);
+          return { id: 'att_test_1', mediaType: req.mediaType, name: req.name };
+        },
+      };
+    }
+    if (svc === 'llm') {
+      return {
+        resolveModelInfo: async () => ({ inputModalities: ['text', 'image'] }),
+      };
+    }
+    return undefined;
+  },
   effect(fn) {
     const dispose = fn();
     effects.push(dispose);
@@ -44,37 +74,46 @@ await mod.apply(ctx, { env: { QING_DAVINCI_FAKE: '1' }, startupTimeoutMs: 60000 
 
 console.log('注册工具数:', registered.size);
 console.log('日志:', logs.map((l) => l.join(': ')).join(' | '));
-assert.ok(registered.size === 62, `期望 62 个工具，实际 ${registered.size}`);
+assert.equal(registered.size, 71, `期望 71 个工具，实际 ${registered.size}`);
+assert.equal(promptSections.length, 1, '应注册 1 个 systemPrompt section');
+assert.equal(promptSections[0].interpolate, false, 'systemPrompt section 必须设 interpolate: false');
+assert.equal(typeof promptSections[0].text, 'string', 'systemPrompt section 必须使用 text 字段');
+assert.equal(skillsRegistered.length, 1, '应注册 bundled SKILL.md');
+assert.equal(registered.has('qing_resolve_version'), false, 'qing_resolve_version 应已删除');
+assert.equal(registered.has('qing_color_grab_frame'), false, 'qing_color_grab_frame 应已删除');
 
 const health = registered.get('qing_resolve_health');
-console.log('\n=== qing_resolve_health 定义 ===');
-console.log('name       :', health.name);
-console.log('params keys:', Object.keys(health.parameters.properties || {}));
-console.log('timeoutMs  :', health.timeoutMs);
-console.log('output.schema:', !!health.output?.schema);
-
 console.log('\n=== 实际调用 qing_resolve_health ===');
 const result = await health.execute({});
-console.log('ok        :', result.ok);
-console.log('project   :', result.project_name);
-console.log('timeline  :', result.timeline_name);
-console.log('simulator :', result.simulator);
 assert.equal(result.ok, true, 'health 应通过（模拟器模式）');
+assert.equal(typeof health.presentCall, 'function');
+assert.equal(typeof health.presentCall({}).title, 'string');
 
-console.log('\n=== render 输出 ===');
-const blocks = health.output.render({}, result);
-console.log('block type:', blocks[0].type, '| chars:', blocks[0].text.length);
+console.log('\n=== 原生 ImageBlock 内联测试（qing_preview_bundle）===');
+const tmp = mkdtempSync(join(tmpdir(), 'qing_ts_img_'));
+const imgPath = join(tmp, 'sample.png');
+// 1x1 PNG bytes
+writeFileSync(
+  imgPath,
+  Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'),
+);
+const pb = registered.get('qing_preview_bundle');
+const pbRes = await pb.execute(
+  { action: 'capture', image_path: imgPath, root_dir: join(tmp, 'bundles') },
+  { agent: { session: { requestHeader: () => ({ config: { provider: 'mock', model: 'vision-1' } }) } } },
+);
+assert.equal(pbRes.ok, true, `preview_bundle capture failed: ${JSON.stringify(pbRes)}`);
+assert.equal(pbRes.imageInContext, true, '应已触发 attachments.saveImage 内联');
+assert.equal(savedImages.length, 1);
+const blocks = pb.output.render({}, pbRes);
+assert.equal(blocks.some((b) => b.type === 'image'), true, 'render 应返回 image content block');
 
-console.log('\n=== 调用一个只读工具（并发安全标记）===');
+console.log('\n=== 只读工具并发标记 ===');
 const overview = registered.get('qing_project_overview');
-console.log('isConcurrencySafe:', typeof overview.isConcurrencySafe === 'function' ? overview.isConcurrencySafe({}) : 'not set');
+assert.equal(overview.isConcurrencySafe({}), true);
 
-console.log('\n=== 错误路径：未知工具 ===');
-const bad = await health.execute.call ? await (async () => {
-  // 用 bridge 的未知工具路径：直接调一个不存在的工具名不会经过壳，改用参数错误验证
-  const version = registered.get('qing_resolve_version');
-  return await version.execute({ unexpected_param: 1 });
-})() : null;
+console.log('\n=== 错误路径：未知参数 ===');
+const bad = await overview.execute({ unexpected_param: 1 });
 console.log('unexpected param result ok:', bad?.ok, '| error:', bad?.error ?? '(ignored)');
 
 console.log('\n=== 清理（触发 effect disposer）===');
@@ -82,7 +121,6 @@ for (const dispose of effects) {
   try { dispose(); } catch (e) { console.log('dispose error:', e.message); }
 }
 await new Promise((r) => setTimeout(r, 800));
-console.log('清理后注册表大小:', registered.size);
 assert.equal(registered.size, 0);
 
-console.log('\n✅ Cordis TS 壳验证通过');
+console.log('\n✅ Cordis TS 壳 v2.0.0 验证通过（含 DSH 0.3.x ImageBlock / skills / systemPrompt）');

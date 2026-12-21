@@ -145,8 +145,11 @@ def _build_registry(use_mcp_sdk: bool = True) -> tuple[_CollectingServer, Any | 
         from lib.modules.fusion_deliver_tools import register as register_fusion_deliver
         from lib.modules.media_pool_tools import register as register_media_pool
         from lib.modules.official_tools import register as register_official
+        from lib.modules.preview_bundle_tools import register as register_preview_bundle
+        from lib.modules.resolve21_tools import register as register_resolve21
         from lib.modules.resolve_tools import register as register_resolve
         from lib.modules.timeline_tools import register as register_timeline
+        from lib.modules.toolchain_tools import register as register_toolchain
     except ModuleNotFoundError as exc:
         # 依赖缺失时给出的必须是「在哪个解释器上装什么」，而不是裸 traceback：
         # Store 版 Python / 多解释器共存时，装错了解释器是最常见的成因。
@@ -158,6 +161,9 @@ def _build_registry(use_mcp_sdk: bool = True) -> tuple[_CollectingServer, Any | 
     register_color(collector)
     register_fusion_deliver(collector)
     register_official(collector)
+    register_toolchain(collector)
+    register_preview_bundle(collector)
+    register_resolve21(collector)
 
     if use_mcp_sdk:
         _REGISTRY_CACHE = (collector, mcp_server)
@@ -307,15 +313,140 @@ def _strip_null_unions(node: Any) -> Any:
     return node
 
 
+_DSH_ALLOWED_SCHEMA_KEYS = frozenset(
+    {
+        "type",
+        "oneOf",
+        "properties",
+        "required",
+        "additionalProperties",
+        "items",
+        "enum",
+        "const",
+        "description",
+        "title",
+        "default",
+        "examples",
+    }
+)
+_DSH_ONE_OF_FORBIDDEN_SIBLINGS = frozenset(
+    {"type", "properties", "required", "additionalProperties", "items", "enum", "const"}
+)
+
+
+def _enforce_dsh_subset(node: Any) -> Any:
+    """Fold bounds into description and enforce DSH 0.3.x strict JSON Schema subset."""
+
+    if isinstance(node, list):
+        return [_enforce_dsh_subset(item) for item in node]
+    if not isinstance(node, dict):
+        return node
+
+    out: dict[str, Any] = dict(node)
+
+    # Fold numeric/string constraint keywords into description before dropping them
+    notes: list[str] = []
+    for kw, label in (
+        ("minimum", "min"),
+        ("exclusiveMinimum", "gt"),
+        ("maximum", "max"),
+        ("exclusiveMaximum", "lt"),
+        ("minLength", "minLen"),
+        ("maxLength", "maxLen"),
+        ("pattern", "pattern"),
+    ):
+        if kw in out:
+            notes.append(f"{label}={out.pop(kw)}")
+    if notes:
+        hint = f"[{', '.join(notes)}]"
+        prev_desc = str(out.get("description") or "").strip()
+        if hint not in prev_desc:
+            out["description"] = f"{prev_desc} {hint}".strip() if prev_desc else hint
+
+    # Convert anyOf -> oneOf (DSH rejects anyOf)
+    if "anyOf" in out and "oneOf" not in out:
+        out["oneOf"] = out.pop("anyOf")
+    else:
+        out.pop("anyOf", None)
+
+    # Normalize oneOf branches
+    if "oneOf" in out:
+        raw_branches = out.get("oneOf")
+        if isinstance(raw_branches, list):
+            branches = [_enforce_dsh_subset(b) for b in raw_branches if isinstance(b, dict)]
+        else:
+            branches = []
+        if len(branches) == 1:
+            merged = dict(branches[0])
+            out.pop("oneOf", None)
+            for k, v in out.items():
+                if k in _DSH_ALLOWED_SCHEMA_KEYS and k not in merged:
+                    merged[k] = v
+            out = merged
+        elif len(branches) >= 2:
+            out["oneOf"] = branches
+            for sibling in _DSH_ONE_OF_FORBIDDEN_SIBLINGS:
+                out.pop(sibling, None)
+        else:
+            out.pop("oneOf", None)
+
+    # Strip disallowed keywords
+    cleaned: dict[str, Any] = {}
+    for k, v in out.items():
+        if k not in _DSH_ALLOWED_SCHEMA_KEYS:
+            continue
+        if k == "properties" and isinstance(v, dict):
+            cleaned[k] = {pk: _enforce_dsh_subset(pv) for pk, pv in v.items()}
+        elif k == "items":
+            cleaned[k] = _enforce_dsh_subset(v)
+        elif k == "oneOf" and isinstance(v, list):
+            cleaned[k] = [_enforce_dsh_subset(item) for item in v]
+        else:
+            cleaned[k] = v
+
+    # Ensure type is a single legal string (not list)
+    t = cleaned.get("type")
+    if isinstance(t, list):
+        legal = [x for x in t if isinstance(x, str) and x in _LEGAL_JSON_SCHEMA_TYPES and x != "null"]
+        if len(legal) == 1:
+            cleaned["type"] = legal[0]
+        elif len(legal) >= 2 and "oneOf" not in cleaned:
+            cleaned.pop("type", None)
+            cleaned["oneOf"] = [{"type": x} for x in legal]
+            for sibling in _DSH_ONE_OF_FORBIDDEN_SIBLINGS:
+                cleaned.pop(sibling, None)
+        else:
+            cleaned.pop("type", None)
+
+    if "type" not in cleaned and "oneOf" not in cleaned:
+        for sibling in _DSH_ONE_OF_FORBIDDEN_SIBLINGS:
+            cleaned.pop(sibling, None)
+
+    if cleaned.get("type") == "object":
+        if "additionalProperties" in cleaned and not isinstance(cleaned["additionalProperties"], bool):
+            cleaned.pop("additionalProperties", None)
+        props = cleaned.get("properties") if isinstance(cleaned.get("properties"), dict) else {}
+        if "required" in cleaned:
+            req = cleaned["required"]
+            if isinstance(req, list):
+                valid_req = [r for r in req if isinstance(r, str) and r in props]
+                if valid_req:
+                    cleaned["required"] = valid_req
+                else:
+                    cleaned.pop("required", None)
+            else:
+                cleaned.pop("required", None)
+
+    return cleaned
+
+
 def _sanitize_schema(schema: Any) -> Any:
-    """把任何来源的 JSON Schema 洗成 DSH 校验器能吃的形状。
+    """把任何来源的 JSON Schema 洗成 DSH 0.3.x 严格子集能吃的形状。
 
-    三个来源都要过一遍：MCP SDK 的 ``tool.input_schema``、签名推断的产物、
-    以及 pydantic 嵌套模型的 ``$defs``。依次做三件事：
-
-    1. 内联 ``$ref``（DSH 不解析引用，``$defs`` 摘掉后会变成悬空引用）；
-    2. 剔除非法 ``type`` 取值（DSH 只认 7 种，遇到别的会让插件加载失败）；
-    3. 去掉 ``null`` 联合，让可选参数呈现为「可不传」而不是「可传 null」。
+    1. 内联 ``$ref``；
+    2. 剔除非法 ``type`` 取值；
+    3. 去掉 ``null`` 联合；
+    4. 把范围约束折进 ``description``、``anyOf`` 转为 ``oneOf`` 并剔除不支持关键字。
     """
 
     if not isinstance(schema, dict):
@@ -325,7 +456,7 @@ def _sanitize_schema(schema: Any) -> Any:
     schema = dict(schema)
     defs = schema.pop("$defs", None) or schema.pop("definitions", None) or {}
     expanded = _inline_refs(schema, defs)
-    return _strip_null_unions(_coerce_types(expanded))
+    return _enforce_dsh_subset(_strip_null_unions(_coerce_types(expanded)))
 
 
 def _schema_from_signature(fn: Callable[..., Any]) -> dict[str, Any]:
@@ -449,12 +580,25 @@ def call_tool(name: str, arguments: dict[str, Any] | None = None) -> dict[str, A
     if mcp_server is not None:
         try:
             result = asyncio.run(mcp_server.call_tool(name, arguments))
+            payload: dict[str, Any] | None = None
+            image_meta: dict[str, Any] | None = None
             for block in result.content:
-                if getattr(block, "type", "") == "text":
+                btype = getattr(block, "type", "")
+                if btype == "text" and payload is None:
                     try:
-                        return json.loads(block.text)
+                        parsed = json.loads(block.text)
+                        payload = parsed if isinstance(parsed, dict) else {"ok": True, "result": parsed}
                     except json.JSONDecodeError:
-                        return {"ok": True, "text": block.text}
+                        payload = {"ok": True, "text": block.text}
+                elif btype == "image" and image_meta is None:
+                    mime = getattr(block, "mimeType", None) or getattr(block, "mime_type", None) or "image/png"
+                    image_meta = {"has_image_block": True, "image_mime": mime}
+            if payload is not None:
+                if image_meta:
+                    payload.update({k: v for k, v in image_meta.items() if k not in payload})
+                return payload
+            if image_meta:
+                return {"ok": True, "text": "（返回了图像块）", **image_meta}
             return {"ok": True, "text": "（空结果）"}
         except Exception as exc:  # noqa: BLE001 - 回落到直接调用
             fallback_reason = f"{exc.__class__.__name__}: {exc}"

@@ -83,6 +83,7 @@ def _dump_official_tools() -> dict[str, dict[str, Any]] | None:
             capture_output=True,
             text=True,
             encoding="utf-8",
+            errors="replace",
             env=env,
             timeout=60,
         )

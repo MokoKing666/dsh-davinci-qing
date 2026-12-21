@@ -1,9 +1,9 @@
 {
   "server": "dsh-davinci-qing",
-  "version": "1.0.6",
+  "version": "2.0.0",
   "slogan": "让青青住进你的dsh",
   "generated_by": "export_schema.py",
-  "tool_count": 62,
+  "tool_count": 71,
   "tools": [
     {
       "name": "qing_open_page",
@@ -54,9 +54,7 @@
           },
           "item_limit": {
             "default": 40,
-            "description": "include_timeline_items 为真时最多返回多少个片段。",
-            "maximum": 200,
-            "minimum": 1,
+            "description": "include_timeline_items 为真时最多返回多少个片段。 [min=1, max=200]",
             "title": "Item Limit",
             "type": "integer"
           }
@@ -96,11 +94,320 @@
       }
     },
     {
-      "name": "qing_resolve_version",
-      "title": "读取 Resolve 版本",
-      "layer": "环境与工程",
-      "summary": "读取 DaVinci Resolve 的产品名、版本号、是否需要 Studio 授权，以及当前所在页面。",
-      "side_effects": "【副作用】只读，不改动工程。\n【触发时机】需要按版本决定能力（如 v19/v20/v21 差异）时。",
+      "name": "qing_official_delete_lut_file",
+      "title": "删除 LUT / DCTL 文件",
+      "layer": "官方 MCP 层（Tier 1）",
+      "summary": "从 MCP LUT 目录删除一个 LUT 或 DCTL 文件（按扩展名区分）。`path` 是文件名，如 \"warm.cube\" 或 \"cool.dctl\"。**只删 MCP LUT 目录里的文件**，不动用户的其它 LUT。",
+      "side_effects": "【副作用】删除磁盘文件（不可撤销；已挂该 LUT 的节点会失效）。\n【触发时机】清理自己生成的 LUT/DCTL、或换掉一个不再需要的变换时。",
+      "annotations": {
+        "read_only": false,
+        "destructive": true,
+        "idempotent": false,
+        "open_world": false
+      },
+      "input_schema": {
+        "properties": {
+          "path": {
+            "description": "文件名，如 \"warm.cube\" 或 \"cool.dctl\"。",
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "qing_official_delete_lut_fileArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "qing_official_describe_grade",
+      "title": "读调色实际内容",
+      "layer": "官方 MCP 层（Tier 1）",
+      "summary": "返回一个 grade 里**节点实际装了什么**，让「这个 look 长什么样」可以靠读而不是靠渲染对比来回答。每个节点报告：用到的工具（挂的 LUT、OFX 插件、每一组偏离默认值的参数）、节点标签与色标、启用状态；调过色时还给出 ASC CDL 等效值；并附当前色彩管理设置。\n\n**这是脚本 API 结构上拿不到的东西**：脚本只能读到「节点里有 HSL Qualifier」，读不到「Blur 半径被改成了 12.5」。`source` 选片段级 / 时间线级 / 照片页；`timecode`+`track` 可以指向别的片段。",
+      "side_effects": "【副作用】只读；会起一个官方 MCP 子进程再关闭。\n【触发时机】接手别人的调色、要复刻某个 look、或想确认「到底改了哪些参数」时。",
+      "annotations": {
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false
+      },
+      "input_schema": {
+        "properties": {
+          "source": {
+            "default": "timeline_item",
+            "description": "描述哪一层节点图（默认播放头所在片段）。",
+            "enum": [
+              "timeline_item",
+              "timeline",
+              "photo"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "layer": {
+            "type": "integer",
+            "description": "节点堆叠层号（1 基，默认第一层）。只对 timeline_item / photo 有效。 [min=1, max=99]",
+            "title": "Layer"
+          },
+          "timecode": {
+            "type": "string",
+            "description": "时间线时间码 HH:MM:SS:FF，用来指向别的片段；留空取播放头所在片段。",
+            "title": "Timecode"
+          },
+          "track": {
+            "type": "integer",
+            "description": "视频轨道号（1 基，从下往上数，V1 在最下）。默认最上层轨道。 [min=1, max=99]",
+            "title": "Track"
+          }
+        },
+        "title": "qing_official_describe_gradeArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "qing_official_generate_lut",
+      "title": "按函数生成 .cube",
+      "layer": "官方 MCP 层（Tier 1）",
+      "summary": "用一个 Python 变换函数在立方体格点上逐点求值，生成 .cube 3D LUT，写到 MCP LUT 目录。`transform` 是**函数体**：接收 r/g/b（[0,1] 浮点，编码取决于节点所在位置），必须返回 (r, g, b)。返回里会列出当前生效的色彩管理设置，便于判断该在哪编码下计算。\n\n典型用法：`r*0.9, g*0.95, b*1.05` 做轻微色偏；或 `r**0.9` 提亮中间调。",
+      "side_effects": "【副作用】在 MCP LUT 目录生成一个 .cube 文件（覆盖同名文件）。\n【触发时机】需要一个精确的数学变换（色偏、Gamma、通道混合），而现成 LUT 都不合适时。",
+      "annotations": {
+        "read_only": false,
+        "destructive": false,
+        "idempotent": false,
+        "open_world": false
+      },
+      "input_schema": {
+        "properties": {
+          "path": {
+            "description": ".cube 文件名，如 \"warm.cube\"。",
+            "title": "Path",
+            "type": "string"
+          },
+          "size": {
+            "description": "每轴格点数（17 / 33 / 65 最常见）。 [min=2, max=129]",
+            "title": "Size",
+            "type": "integer"
+          },
+          "transform": {
+            "description": "Python 函数体：接收 r, g, b，返回 (r, g, b)。",
+            "title": "Transform",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "size",
+          "transform"
+        ],
+        "title": "qing_official_generate_lutArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "qing_official_get_image",
+      "title": "渲染单帧画面",
+      "layer": "官方 MCP 层（Tier 1）",
+      "summary": "渲染一帧画面并返回图像 + 基本 grade 与色彩科学信息。**画面已完整调色与色彩管理，但不含显示 LUT**。超过 `max_dimension` 会自动缩小（默认 1024，上限 4096）。\n\n优先替代旧单帧截图路径：① 可以指定任意 `timecode` / `frame_offset`，**不移动播放头**；② `source` 可选整条时间线合成 / 单个片段 / 媒体池素材 / 照片页；③ 支持 `roi_*` **局部放大**——区域按 `max_dimension` 渲染，裁切真的换来细节，适合检查高光、噪点、边缘这类小范围问题。若需要前后对比 diff 或落盘缓存预览包，请用 `qing_preview_bundle`。",
+      "side_effects": "【副作用】只读；会起一个官方 MCP 子进程、渲染一帧并写一个图片文件到临时目录。\n【触发时机】要看某一帧的确切画面、或需要局部放大看细节时。",
+      "annotations": {
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false
+      },
+      "input_schema": {
+        "properties": {
+          "source": {
+            "default": "timeline",
+            "description": "渲染什么（默认整条时间线合成）。",
+            "enum": [
+              "timeline",
+              "timeline_item",
+              "media_pool_clip",
+              "photo"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "timecode": {
+            "type": "string",
+            "description": "时间线时间码 HH:MM:SS:FF；留空取播放头位置。只对 source=timeline 有效。",
+            "title": "Timecode"
+          },
+          "frame_offset": {
+            "type": "integer",
+            "description": "相对源起点的 0 基帧偏移（source=timeline 时是 timecode 的替代）。 [min=0]",
+            "title": "Frame Offset"
+          },
+          "clip_name": {
+            "type": "string",
+            "description": "只对 source=media_pool_clip 有效：素材名。",
+            "title": "Clip Name"
+          },
+          "max_dimension": {
+            "default": 1024,
+            "description": "长边像素上限（默认 1024，上限 4096）。 [min=64, max=4096]",
+            "title": "Max Dimension",
+            "type": "integer"
+          },
+          "roi_x": {
+            "type": "number",
+            "description": "区域左边界（占画面宽度的比例，默认 0）。 [min=0.0, max=1.0]",
+            "title": "Roi X"
+          },
+          "roi_y": {
+            "type": "number",
+            "description": "区域上边界（占画面高度的比例，默认 0）。 [min=0.0, max=1.0]",
+            "title": "Roi Y"
+          },
+          "roi_width": {
+            "type": "number",
+            "description": "区域宽度（占画面宽度的比例，默认 1 = 全宽）。 [gt=0.0, max=1.0]",
+            "title": "Roi Width"
+          },
+          "roi_height": {
+            "type": "number",
+            "description": "区域高度（占画面高度的比例，默认 1 = 全高）。 [gt=0.0, max=1.0]",
+            "title": "Roi Height"
+          },
+          "out_dir": {
+            "type": "string",
+            "description": "图片保存目录；留空用插件临时目录。",
+            "title": "Out Dir"
+          },
+          "tag": {
+            "default": "official_frame",
+            "description": "文件名标签，便于区分多张图（如 \"before_lut\"）。",
+            "title": "Tag",
+            "type": "string"
+          }
+        },
+        "title": "qing_official_get_imageArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "qing_official_get_thumbnails",
+      "title": "渲染缩略图网格",
+      "layer": "官方 MCP 层（Tier 1）",
+      "summary": "把一个源的 N 帧排成**一张网格图**返回。每格有标注（时间码或片段内帧偏移），想看某一格的全尺寸再调 `qing_official_get_image`。问「这个片段/这条时间线整体什么样」用这个；问「这一帧长什么样」用 `qing_official_get_image`。\n\n`count` 默认 12（1–48）。网格整体受 `max_dimension` 限制，格数越多每格越小。`start`/`end` 可用帧偏移或时间码（source=timeline 时）限定区间，中间帧均匀分布。",
+      "side_effects": "【副作用】只读；会起一个官方 MCP 子进程、渲染 N 帧并写一张网格图到临时目录。\n【触发时机】要快速扫一遍整条时间线/一个片段的调性，而不是盯某一帧时。",
+      "annotations": {
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false
+      },
+      "input_schema": {
+        "properties": {
+          "source": {
+            "default": "timeline",
+            "description": "采样什么（默认整条时间线合成）。",
+            "enum": [
+              "timeline",
+              "timeline_item",
+              "media_pool_clip",
+              "photo"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "count": {
+            "default": 12,
+            "description": "显示多少帧（1–48，默认 12）。 [min=1, max=48]",
+            "title": "Count",
+            "type": "integer"
+          },
+          "start": {
+            "default": null,
+            "description": "区间起点：0 基帧偏移，或时间码 \"HH:MM:SS:FF\"（source=timeline 时）。留空取源起点。",
+            "title": "Start",
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "end": {
+            "default": null,
+            "description": "区间终点，形式同 start。留空取源终点。",
+            "title": "End",
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "string"
+              }
+            ]
+          },
+          "clip_name": {
+            "type": "string",
+            "description": "只对 source=media_pool_clip 有效：素材名。",
+            "title": "Clip Name"
+          },
+          "max_dimension": {
+            "default": 1568,
+            "description": "整张网格的长边像素上限（不是单格；默认 1568，上限 4096）。 [min=256, max=4096]",
+            "title": "Max Dimension",
+            "type": "integer"
+          },
+          "out_dir": {
+            "type": "string",
+            "description": "图片保存目录；留空用插件临时目录。",
+            "title": "Out Dir"
+          },
+          "tag": {
+            "default": "official_grid",
+            "description": "文件名标签。",
+            "title": "Tag",
+            "type": "string"
+          }
+        },
+        "title": "qing_official_get_thumbnailsArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "qing_official_install_extras",
+      "title": "下载安装 Extras 包",
+      "layer": "官方 MCP 层（Tier 1）",
+      "summary": "排队下载并安装「Extras 下载管理器」包。`names` 必须与 `qing_official_list_extras` 报告的名字**完全一致**（如 [\"AI Slate ID\"]）。安装是异步的，用 `qing_official_list_extras` 轮询状态。\n\n**下载量可能有几个 GiB**：调用前必须让用户明确同意。",
+      "side_effects": "【副作用】从网上下载并安装可选包（可能数 GiB、耗时很长），会改变 Resolve 的安装内容。\n【触发时机】用户明确要求安装某个可选包，且已知道体积与耗时之后。",
+      "annotations": {
+        "read_only": false,
+        "destructive": false,
+        "idempotent": true,
+        "open_world": true
+      },
+      "input_schema": {
+        "properties": {
+          "names": {
+            "description": "Extras 包名列表，必须与 list_extras 报告的一致。",
+            "items": {
+              "type": "string"
+            },
+            "title": "Names",
+            "type": "array"
+          }
+        },
+        "required": [
+          "names"
+        ],
+        "title": "qing_official_install_extrasArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "qing_official_launch_resolve",
+      "title": "启动 Resolve",
+      "layer": "官方 MCP 层（Tier 1）",
+      "summary": "启动 DaVinci Resolve 并等它就绪（官方实现超时 60 秒）。本插件的其他工具都要求 Resolve 已在运行；当 `qing_resolve_health` 报 `resolve_not_connected` 且用户希望由脚本启动时用这个。已经启动时不会有副作用。",
+      "side_effects": "【副作用】启动一个 GUI 应用（Resolve 会出现在屏幕上，加载可能要几十秒）。\n【触发时机】Resolve 没在运行，而用户要求开始干活、不想自己点图标时。",
       "annotations": {
         "read_only": true,
         "destructive": false,
@@ -109,14 +416,684 @@
       },
       "input_schema": {
         "properties": {},
-        "title": "qing_resolve_versionArguments",
+        "title": "qing_official_launch_resolveArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "qing_official_list_extras",
+      "title": "列出 Extras 包",
+      "layer": "官方 MCP 层（Tier 1）",
+      "summary": "列出当前 Resolve 版本可用的「Extras 下载管理器」包及其安装状态。这些是可选包（多数是 AI 模型），某些脚本 API 调用需要它们才能工作。**装之前先问用户**：下载量可能有好几个 GiB。",
+      "side_effects": "【副作用】只读；会起一个官方 MCP 子进程再关闭。\n【触发时机】某个脚本 API 报缺少模型、或想看看有哪些可选能力时。",
+      "annotations": {
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false
+      },
+      "input_schema": {
+        "properties": {},
+        "title": "qing_official_list_extrasArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "qing_official_list_luts",
+      "title": "列出 LUT / DCTL",
+      "layer": "官方 MCP 层（Tier 1）",
+      "summary": "递归列出全局 LUTs 目录里的 LUT 与 DCTL 文件。`kind` 过滤：`lut`（.3dl/.cube/.dat/.lut/.olut）、`dctl`（.dctl）、`all`（两者）。想给片段挂某个 LUT 但不确定确切文件名/相对路径时先列一下。",
+      "side_effects": "【副作用】只读；会起一个官方 MCP 子进程再关闭。\n【触发时机】挂 LUT 前确认文件名、或排查「明明装了 LUT 却找不到」时。",
+      "annotations": {
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false
+      },
+      "input_schema": {
+        "properties": {
+          "kind": {
+            "default": "all",
+            "description": "列出哪类文件（默认 all）。",
+            "enum": [
+              "all",
+              "dctl",
+              "lut"
+            ],
+            "title": "Kind",
+            "type": "string"
+          }
+        },
+        "title": "qing_official_list_lutsArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "qing_official_read_dctl",
+      "title": "读 DCTL 源码",
+      "layer": "官方 MCP 层（Tier 1）",
+      "summary": "返回全局 LUTs 目录里某个 .dctl 文件的源码。`path` 是**相对 LUTs 目录**的路径，如 \"MCP/cool.dctl\"（先用 `qing_official_list_luts(kind=\"dctl\")` 拿到确切名字）。",
+      "side_effects": "【副作用】只读；会起一个官方 MCP 子进程再关闭。\n【触发时机】要改一个已有 DCTL、或想参考它的写法时。",
+      "annotations": {
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false
+      },
+      "input_schema": {
+        "properties": {
+          "path": {
+            "description": "相对全局 LUTs 目录的路径，如 \"MCP/cool.dctl\"。",
+            "title": "Path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "title": "qing_official_read_dctlArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "qing_official_run_script",
+      "title": "运行沙箱脚本",
+      "layer": "官方 MCP 层（Tier 1）",
+      "summary": "在**沙箱化** Python 3.14 里执行一段脚本，`resolve` 与 `project` 已预注入，用 `result = {...}` 返回结构化数据，`print()` 的内容走 `output` 字段。沙箱屏蔽文件系统、网络与子进程（`os`/`sys`/`pathlib`/`shutil` 不可用），所以它**不能**用来读写本地文件——那类需求走本插件自己的工具。\n\n用途：脚本 API 里有、而本插件还没封装成工具的操作；或一次性批量计算。写脚本前先用 `qing_official_search_api` 确认签名。\n\n**注意**：官方标注这是破坏性工具（脚本能改工程），而它绕过本插件的检查点护栏——需要备份时先自己调 `qing_color_copy_grade` 之外的时间线复制，或让用户确认。",
+      "side_effects": "【副作用】执行任意 Resolve 操作（沙箱内，无文件/网络/子进程权限）；可能修改工程且**不建检查点**。\n【触发时机】脚本 API 有明确能力、但本插件尚未提供对应工具时。优先用现成工具。",
+      "annotations": {
+        "read_only": false,
+        "destructive": true,
+        "idempotent": false,
+        "open_world": false
+      },
+      "input_schema": {
+        "properties": {
+          "script": {
+            "description": "要执行的 Python 脚本。用 result 变量返回结构化数据。",
+            "title": "Script",
+            "type": "string"
+          },
+          "timeout": {
+            "type": "integer",
+            "description": "超时秒数（默认 10，上限 60）。 [min=1, max=60]",
+            "title": "Timeout"
+          }
+        },
+        "required": [
+          "script"
+        ],
+        "title": "qing_official_run_scriptArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "qing_official_run_script_unsafe",
+      "title": "运行脚本（完全系统权限）",
+      "layer": "官方 MCP 层（Tier 1）",
+      "summary": "在**不受限**的 Python 3.14 里执行脚本，除 Resolve API 外还能访问文件系统、网络与子进程。只有当 `qing_official_run_script` 确实做不到时才用（例如需要写本地文件、调用外部程序、或访问网络）。\n\n**这是本插件风险最高的工具**：它能改工程、也能动磁盘上的任意文件，而且绕过本插件的检查点与 Pre-flight 护栏。调用前必须让用户明确知情并同意。",
+      "side_effects": "【副作用】执行任意 Python：可读写任意文件、访问网络、起子进程、改工程，且**不建检查点**。\n【触发时机】沙箱版确实做不到（需要文件系统/网络/子进程），且用户已明确同意承担风险时。",
+      "annotations": {
+        "read_only": false,
+        "destructive": true,
+        "idempotent": false,
+        "open_world": true
+      },
+      "input_schema": {
+        "properties": {
+          "script": {
+            "description": "要执行的 Python 脚本。用 result 变量返回结构化数据。",
+            "title": "Script",
+            "type": "string"
+          },
+          "timeout": {
+            "type": "integer",
+            "description": "超时秒数（默认 10，上限 60）。 [min=1, max=60]",
+            "title": "Timeout"
+          }
+        },
+        "required": [
+          "script"
+        ],
+        "title": "qing_official_run_script_unsafeArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "qing_official_scripting_api",
+      "title": "取脚本 API 存根",
+      "layer": "官方 MCP 层（Tier 1）",
+      "summary": "返回最新脚本 API 的 Python 存根（.pyi）。`api` 选三套之一：`DaVinciResolveScript.pyi`（主 API，163 KiB）、`fusion_api.pyi`、`ui_api.pyi`。**省钱三招**：`outline=true` 只要顶层定义清单（类名+一句话说明）；`types=[\"Timeline\",\"TimelineItem\"]` 只要这几个定义；`as_file=true` 写到磁盘只回路径，配合本地 grep 读，不吃上下文。写 `qing_official_run_script` 前想确认签名时用这个或 `qing_official_search_api`。",
+      "side_effects": "【副作用】只读；会起一个官方 MCP 子进程再关闭。as_file=true 时在磁盘写一个 .pyi 文件。\n【触发时机】要确认某个 API 的精确签名/参数默认值，或本地存根与运行版本可能不一致时。",
+      "annotations": {
+        "read_only": true,
+        "destructive": false,
+        "idempotent": false,
+        "open_world": false
+      },
+      "input_schema": {
+        "properties": {
+          "api": {
+            "default": "DaVinciResolveScript.pyi",
+            "description": "取哪一套存根（默认主 API）。",
+            "enum": [
+              "DaVinciResolveScript.pyi",
+              "fusion_api.pyi",
+              "ui_api.pyi"
+            ],
+            "title": "Api",
+            "type": "string"
+          },
+          "types": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "description": "只返回这些顶层定义（类 / TypedDict / 别名 / 函数），如 [\"Timeline\"]。留空返回全部。",
+            "title": "Types"
+          },
+          "outline": {
+            "default": false,
+            "description": "只要顶层定义清单与说明，不要存根正文（便宜得多）。",
+            "title": "Outline",
+            "type": "boolean"
+          },
+          "as_file": {
+            "default": false,
+            "description": "写到磁盘只返回路径（配合本地 grep，最省上下文）。",
+            "title": "As File",
+            "type": "boolean"
+          }
+        },
+        "title": "qing_official_scripting_apiArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "qing_official_scripting_docs",
+      "title": "取开发者文档",
+      "layer": "官方 MCP 层（Tier 1）",
+      "summary": "返回 Resolve 开发者文档全文或某一节。`document` 选四份之一：`README.md`（37 KiB，脚本 API 指南：数据结构、设置字典、枚举取值）、`DCTLReadme.txt`（DCTL 语法与内置函数）、`FusionTools.md`、`FusionToolReference.md`。`section` 留默认 `\"TOC\"` 只回目录；给空字符串回全文；给其它值按 Markdown 标题匹配。存根装不下的细节（设置字典的键、枚举取值）都在这里。",
+      "side_effects": "【副作用】只读；会起一个官方 MCP 子进程再关闭。as_file=true 时在磁盘写文件。\n【触发时机】需要设置字典的键名、枚举取值、DCTL 语法这类存根里没有的细节时。",
+      "annotations": {
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false
+      },
+      "input_schema": {
+        "properties": {
+          "document": {
+            "default": "README.md",
+            "description": "取哪份文档（默认 README.md）。",
+            "enum": [
+              "README.md",
+              "DCTLReadme.txt",
+              "FusionTools.md",
+              "FusionToolReference.md"
+            ],
+            "title": "Document",
+            "type": "string"
+          },
+          "section": {
+            "default": "TOC",
+            "description": "要返回的章节；\"TOC\" 只回目录，空字符串回全文，其它值按 Markdown 标题匹配。",
+            "title": "Section",
+            "type": "string"
+          },
+          "as_file": {
+            "default": false,
+            "description": "写到磁盘只返回路径（最省上下文）。",
+            "title": "As File",
+            "type": "boolean"
+          }
+        },
+        "title": "qing_official_scripting_docsArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "qing_official_search_api",
+      "title": "搜脚本 API",
+      "layer": "官方 MCP 层（Tier 1）",
+      "summary": "在脚本 API 存根里按正则搜索，返回匹配的类型、函数、常量与字典字段及其说明。比 `qing_official_scripting_api` 取整份存根便宜得多——**想查一个名字就用这个**。`pattern` 是大小写不敏感的 Python 正则，例如 `marker`、`(Get|Set)Setting`、`GetNodeGraph`。",
+      "side_effects": "【副作用】只读；会起一个官方 MCP 子进程再关闭。\n【触发时机】想知道某个 API 存不存在、叫什么、参数是什么时——先搜，别整份拉。",
+      "annotations": {
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false
+      },
+      "input_schema": {
+        "properties": {
+          "pattern": {
+            "description": "大小写不敏感的 Python 正则，如 \"marker\" 或 \"(Get|Set)Setting\"。",
+            "title": "Pattern",
+            "type": "string"
+          },
+          "api": {
+            "enum": [
+              "DaVinciResolveScript.pyi",
+              "fusion_api.pyi",
+              "ui_api.pyi"
+            ],
+            "type": "string",
+            "description": "只在这一套存根里搜；留空搜全部三套。",
+            "title": "Api"
+          }
+        },
+        "required": [
+          "pattern"
+        ],
+        "title": "qing_official_search_apiArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "qing_official_status",
+      "title": "官方 MCP 状态",
+      "layer": "官方 MCP 层（Tier 1）",
+      "summary": "检查 Resolve 是否在运行且可被官方 MCP 访问，返回版本号。比 `qing_resolve_health` 轻：只问官方 MCP 一句，不加载脚本 API、不查工程。诊断「插件连不上但 Resolve 明明开着」时，两个都跑一遍能快速分辨是**脚本 API 通道**坏了还是**官方 MCP 通道**坏了。",
+      "side_effects": "【副作用】只读；会起一个官方 MCP 子进程再关闭（约 0.1 秒）。\n【触发时机】需要快速确认 Resolve 存活、或对比两条通道各自的连通性时。",
+      "annotations": {
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false
+      },
+      "input_schema": {
+        "properties": {},
+        "title": "qing_official_statusArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "qing_official_tools",
+      "title": "列出官方 MCP 能力",
+      "layer": "官方 MCP 层（Tier 1）",
+      "summary": "列出本机官方 Resolve MCP 提供的**全部工具**及其参数 schema（当前版本 18 个），并报告官方 MCP 是否可用。用来在调用前确认参数名、取值范围与默认值，或在官方 MCP 升级后看看多了什么。注意：本插件的 `qing_official_*` 工具是对这些官方工具的封装；若某个官方工具还没有对应封装，可以用 `qing_official_run_script` 或直接按这里返回的 schema 调官方能力。",
+      "side_effects": "【副作用】只读；会启动一个官方 MCP 子进程再关闭（约 0.1 秒）。\n【触发时机】想确认官方 MCP 可用性、查某个官方工具的确切参数、或排查封装与官方不一致时。",
+      "annotations": {
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false
+      },
+      "input_schema": {
+        "properties": {
+          "include_schema": {
+            "default": true,
+            "description": "为 true 时返回每个工具的完整 inputSchema；false 只返回名称与描述。",
+            "title": "Include Schema",
+            "type": "boolean"
+          }
+        },
+        "title": "qing_official_toolsArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "qing_official_whats_new",
+      "title": "Resolve 更新日志",
+      "layer": "官方 MCP 层（Tier 1）",
+      "summary": "返回 DaVinci Resolve 的变更日志条目（新功能与行为变化），用于了解模型训练截止之后引入的能力。`since` 可以给版本号（如 \"19.0\"）或 ISO 日期（如 \"2025-01-25\"），只返回这之后的条目。",
+      "side_effects": "【副作用】只读；会起一个官方 MCP 子进程再关闭。\n【触发时机】想确认某个 API 是不是新加的、或排查「文档里有但这个版本没有」时。",
+      "annotations": {
+        "read_only": true,
+        "destructive": false,
+        "idempotent": true,
+        "open_world": false
+      },
+      "input_schema": {
+        "properties": {
+          "since": {
+            "description": "你已知的最后一个 Resolve 版本号（如 \"19.0\"）或最后一个 ISO 日期（如 \"2025-01-25\"）。",
+            "title": "Since",
+            "type": "string"
+          }
+        },
+        "required": [
+          "since"
+        ],
+        "title": "qing_official_whats_newArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "qing_official_write_dctl",
+      "title": "写 DCTL",
+      "layer": "官方 MCP 层（Tier 1）",
+      "summary": "编译并写入（或覆盖）MCP LUT 目录里的 .dctl 文件。DCTL 会作为节点 LUT 生效，用 `Graph.SetLUT(nodeIndex, \"MCP/name.dctl\")` 应用；已挂该 DCTL 的节点会自动更新。**语法参考**：`qing_official_scripting_docs(document=\"DCTLReadme.txt\")`。",
+      "side_effects": "【副作用】在 MCP LUT 目录写入/覆盖一个 .dctl 文件（编译失败则报错，不写半成品）。\n【触发时机】要用代码精确定义一个色彩变换（比 .cube 更省空间、可带逻辑）时。",
+      "annotations": {
+        "read_only": false,
+        "destructive": false,
+        "idempotent": false,
+        "open_world": false
+      },
+      "input_schema": {
+        "properties": {
+          "path": {
+            "description": "文件名，如 \"cool.dctl\"。",
+            "title": "Path",
+            "type": "string"
+          },
+          "content": {
+            "description": "DCTL 源码。",
+            "title": "Content",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "content"
+        ],
+        "title": "qing_official_write_dctlArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "qing_preview_bundle",
+      "title": "预览包缓存、像素对比与配方",
+      "layer": "CLI-Anything 工具链（Tier 2）",
+      "summary": "CLI-Anything（Tier 2）`preview-bundle/v1` 工作流：把渲染帧打包成带指纹缓存与 8-bit 像素统计的预览包，支持 `capture`（优先走官方 MCP `get_image`，不可用时自动退回 Resolve 21.2 原生 `ExportFrame`）、`latest`、`list`、`diff`（MAE/RMSE/PSNR + 放大差分图）、`save_recipe` 与 `apply_recipe`。统计结果明确标注为显示参考，非广播级示波器 IRE 读数。",
+      "side_effects": "【副作用】latest / list 只读；capture / diff / save_recipe / apply_recipe 会在预览包目录写入文件。\n【触发时机】做调色前后定量对比、跨轮次复用同一审片位置与参数、或为 DSH 附件内联出图时。",
+      "annotations": {
+        "read_only": false,
+        "destructive": false,
+        "idempotent": false,
+        "open_world": false
+      },
+      "input_schema": {
+        "properties": {
+          "action": {
+            "default": "latest",
+            "description": "操作类型：capture / latest / list / diff / save_recipe / apply_recipe。",
+            "enum": [
+              "capture",
+              "latest",
+              "list",
+              "diff",
+              "save_recipe",
+              "apply_recipe"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "recipe": {
+            "default": "timeline-review",
+            "description": "配方/预览分组名称。",
+            "title": "Recipe",
+            "type": "string"
+          },
+          "source": {
+            "default": "timeline",
+            "description": "capture 的画面来源。",
+            "enum": [
+              "timeline",
+              "timeline_item",
+              "media_pool_clip",
+              "photo"
+            ],
+            "title": "Source",
+            "type": "string"
+          },
+          "timecode": {
+            "type": "string",
+            "description": "capture 指定时间码 HH:MM:SS:FF。",
+            "title": "Timecode"
+          },
+          "frame_offset": {
+            "type": "integer",
+            "description": "capture 指定 0 基帧偏移。 [min=0]",
+            "title": "Frame Offset"
+          },
+          "max_dimension": {
+            "default": 1024,
+            "description": "长边像素上限（默认 1024，上限 4096）。 [min=64, max=4096]",
+            "title": "Max Dimension",
+            "type": "integer"
+          },
+          "image_path": {
+            "type": "string",
+            "description": "可选：直接打包已有本地图片（离线或跨工具导入）。",
+            "title": "Image Path"
+          },
+          "prefer_native": {
+            "default": false,
+            "description": "为 true 时跳过官方 MCP，直接走原生 ExportFrame/Still。",
+            "title": "Prefer Native",
+            "type": "boolean"
+          },
+          "force": {
+            "default": false,
+            "description": "为 true 时忽略指纹缓存重新生成。",
+            "title": "Force",
+            "type": "boolean"
+          },
+          "limit": {
+            "default": 20,
+            "description": "list 返回的最大条数。 [min=1, max=200]",
+            "title": "Limit",
+            "type": "integer"
+          },
+          "before": {
+            "type": "string",
+            "description": "diff 对比的前图路径或 bundle/manifest 路径。",
+            "title": "Before"
+          },
+          "after": {
+            "type": "string",
+            "description": "diff 对比的后图路径或 bundle/manifest 路径。",
+            "title": "After"
+          },
+          "diff_out": {
+            "type": "string",
+            "description": "diff 差分图输出路径（留空则自动写入临时目录）。",
+            "title": "Diff Out"
+          },
+          "recipe_spec": {
+            "additionalProperties": true,
+            "type": "object",
+            "description": "save_recipe 保存的参数对象。",
+            "title": "Recipe Spec"
+          },
+          "root_dir": {
+            "type": "string",
+            "description": "可选：自定义预览包根目录。",
+            "title": "Root Dir"
+          }
+        },
+        "title": "qing_preview_bundleArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "qing_toolchain",
+      "title": "本机工具链与安全批处理",
+      "layer": "CLI-Anything 工具链（Tier 2）",
+      "summary": "CLI-Anything（Tier 2）工具链入口：探测本机 Resolve / ResolveMCP / ffmpeg / ffprobe / uv，执行结构化 ffprobe 探测、安全预设 FFmpeg 转码抽帧、批量渲染队列投递，或调用严格白名单化的 `cli-anything-davinci-resolve` 子命令。禁止任意 Shell 命令注入。",
+      "side_effects": "【副作用】discover / probe_media 为只读；ffmpeg_export / batch_render 会写输出文件或投递渲染任务。\n【触发时机】需要探测素材编码色彩空间、做代理转码/抽帧、或批量编排 Resolve 与 FFmpeg 任务时。",
+      "annotations": {
+        "read_only": false,
+        "destructive": false,
+        "idempotent": false,
+        "open_world": false
+      },
+      "input_schema": {
+        "properties": {
+          "action": {
+            "default": "discover",
+            "description": "操作类型：discover / probe_media / ffmpeg_export / batch_render / cli_anything_exec。",
+            "enum": [
+              "discover",
+              "probe_media",
+              "ffmpeg_export",
+              "batch_render",
+              "cli_anything_exec"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "input_path": {
+            "type": "string",
+            "description": "probe_media 或 ffmpeg_export 的输入文件路径。",
+            "title": "Input Path"
+          },
+          "output_path": {
+            "type": "string",
+            "description": "ffmpeg_export 的输出文件路径。",
+            "title": "Output Path"
+          },
+          "preset": {
+            "default": "h264_review",
+            "description": "ffmpeg_export 预设名（h264_review / h264_master / prores_proxy / prores_422 / dnxhr_lb / audio_wav / still_png）。",
+            "title": "Preset",
+            "type": "string"
+          },
+          "start_s": {
+            "type": "number",
+            "description": "ffmpeg_export 起始秒数。 [min=0.0]",
+            "title": "Start S"
+          },
+          "duration_s": {
+            "type": "number",
+            "description": "ffmpeg_export 截取时长（秒）。 [gt=0.0]",
+            "title": "Duration S"
+          },
+          "scale": {
+            "type": "string",
+            "description": "ffmpeg_export 目标分辨率，如 1280:720。",
+            "title": "Scale"
+          },
+          "overwrite": {
+            "default": false,
+            "description": "是否允许覆盖已存在的输出文件。",
+            "title": "Overwrite",
+            "type": "boolean"
+          },
+          "dry_run": {
+            "default": false,
+            "description": "仅返回即将执行的白名单参数，不实际写入。",
+            "title": "Dry Run",
+            "type": "boolean"
+          },
+          "jobs": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "description": "batch_render 的任务列表：FFmpeg 模式传 {input_path, output_path, preset?}；Resolve 模式传 {preset_name?, target_dir?, custom_name?}。",
+            "title": "Jobs"
+          },
+          "batch_mode": {
+            "default": "ffmpeg",
+            "description": "batch_render 执行后端：ffmpeg（默认）或 resolve_deliver。",
+            "enum": [
+              "ffmpeg",
+              "resolve_deliver"
+            ],
+            "title": "Batch Mode",
+            "type": "string"
+          },
+          "cli_args": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "description": "cli_anything_exec 的参数数组（仅允许白名单前缀，如 ['toolchain', 'discover']）。",
+            "title": "Cli Args"
+          },
+          "ffmpeg_path": {
+            "type": "string",
+            "description": "可选：显式指定 ffmpeg 可执行文件路径。",
+            "title": "Ffmpeg Path"
+          },
+          "ffprobe_path": {
+            "type": "string",
+            "description": "可选：显式指定 ffprobe 可执行文件路径。",
+            "title": "Ffprobe Path"
+          }
+        },
+        "title": "qing_toolchainArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "qing_media_ai",
+      "title": "素材 AI 分析与选中项（21.0–21.0.4）",
+      "layer": "媒体池与归档（Tier 3）",
+      "summary": "覆盖 Resolve 21.0–21.0.4 素材分析与选择 API：`remove_motion_blur`、`intellisearch`、`analyze_slate`、`selected_clips`。",
+      "side_effects": "【副作用】selected_clips 只读；其余操作会触发 AI 分析或生成去模糊素材。\n【触发时机】查询当前选中的素材、去运动模糊、建立智能检索索引或自动识别场记板时。",
+      "annotations": {
+        "read_only": false,
+        "destructive": false,
+        "idempotent": false,
+        "open_world": false
+      },
+      "input_schema": {
+        "properties": {
+          "action": {
+            "default": "selected_clips",
+            "description": "操作类型。",
+            "enum": [
+              "remove_motion_blur",
+              "intellisearch",
+              "analyze_slate",
+              "selected_clips"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "scope": {
+            "default": "media_pool",
+            "description": "selected_clips 查询来源。",
+            "enum": [
+              "media_pool",
+              "timeline"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "clip_name": {
+            "type": "string",
+            "description": "remove_motion_blur 目标素材名。",
+            "title": "Clip Name"
+          },
+          "identify_faces": {
+            "default": true,
+            "description": "intellisearch 是否识别人脸。",
+            "title": "Identify Faces",
+            "type": "boolean"
+          },
+          "better_mode": {
+            "default": false,
+            "description": "intellisearch 是否启用高精度模式。",
+            "title": "Better Mode",
+            "type": "boolean"
+          },
+          "marker_color": {
+            "default": "Blue",
+            "description": "analyze_slate 场记板标记颜色。",
+            "title": "Marker Color",
+            "type": "string"
+          },
+          "options": {
+            "additionalProperties": true,
+            "type": "object",
+            "description": "remove_motion_blur 的 deblurOption 参数。",
+            "title": "Options"
+          }
+        },
+        "title": "qing_media_aiArguments",
         "type": "object"
       }
     },
     {
       "name": "qing_media_auto_bin",
       "title": "按机位/日期自动分箱",
-      "layer": "媒体池与归档",
+      "layer": "媒体池与归档（Tier 3）",
       "summary": "把媒体池里的素材按规则移动进子素材箱：by_camera（文件名机位前缀）、by_date（文件名或修改时间里的拍摄日期）、by_kind（视频/音频/静帧）、by_keyword（元数据 Keywords 的第一段）。只移动素材，不复制。",
       "side_effects": "【副作用】批量移动素材池条目（MoveClips）。不改动磁盘文件，也不影响已存在于时间线上的片段。\n【触发时机】一次拍摄结束后整理媒体池；或导入了一坨素材需要按机位/日期分组时。",
       "annotations": {
@@ -165,7 +1142,7 @@
     {
       "name": "qing_media_export_metadata",
       "title": "导出素材元数据表",
-      "layer": "媒体池与归档",
+      "layer": "媒体池与归档（Tier 3）",
       "summary": "把媒体池素材的元数据导出成 CSV（MediaPool.ExportMetadata），并回读表头把**真实字段名**列出来。Resolve 的元数据字段在不同版本/不同素材类型下不一致（Description 与 Comments 是两个字段、Camera # 的键名就是 Camera），猜键名常常白写；先导出表头，再照着用 qing_media_set_metadata。注意两点：① 列集合取决于媒体页当前摆出的元数据列，实测 21.2 默认 22 列且**不含** Scene/Take，想导场记字段得先在媒体页把对应列调出来；② Windows 上这份 CSV 是 UTF-16 LE + BOM，用 Excel 打开正常，但用脚本读要按 UTF-16 解码（本工具已回读好表头与样例行）。",
       "side_effects": "【副作用】在磁盘上写出一个 CSV（不改素材池里的任何内容）。\n【触发时机】批量写元数据之前先确认字段名；或把场记表交给 Excel 校对时。",
       "annotations": {
@@ -205,7 +1182,7 @@
     {
       "name": "qing_media_import_folder",
       "title": "递归导入素材到媒体池",
-      "layer": "媒体池与归档",
+      "layer": "媒体池与归档（Tier 3）",
       "summary": "递归扫描目录并把视频/音频/静帧一次性导入指定素材箱（自动创建不存在的子素材箱）。单次最多导入 500 个文件，超出会先报错让你缩小范围。",
       "side_effects": "【副作用】向媒体池写入新素材（可撤销：删除导入的素材箱即可），不改动时间线。\n【触发时机】素材还在盘上、尚未进入媒体池时。重复导入同名同路径素材时 Resolve 会复用已有条目。",
       "annotations": {
@@ -247,9 +1224,7 @@
           },
           "max_files": {
             "default": 500,
-            "description": "本次最多导入多少个文件（上限 500）。",
-            "maximum": 500,
-            "minimum": 1,
+            "description": "本次最多导入多少个文件（上限 500）。 [min=1, max=500]",
             "title": "Max Files",
             "type": "integer"
           },
@@ -270,7 +1245,7 @@
     {
       "name": "qing_media_list_bins",
       "title": "列出素材箱树",
-      "layer": "媒体池与归档",
+      "layer": "媒体池与归档（Tier 3）",
       "summary": "列出媒体池的素材箱层级与每个箱子里的素材数量、名称样例。",
       "side_effects": "【副作用】只读。\n【触发时机】导入/分箱之后核对结构，或需要拿到准确的素材箱路径时。",
       "annotations": {
@@ -283,17 +1258,13 @@
         "properties": {
           "max_depth": {
             "default": 3,
-            "description": "递归深度（1 表示只看根层）。",
-            "maximum": 8,
-            "minimum": 1,
+            "description": "递归深度（1 表示只看根层）。 [min=1, max=8]",
             "title": "Max Depth",
             "type": "integer"
           },
           "sample": {
             "default": 3,
-            "description": "每个素材箱返回多少个素材名。",
-            "maximum": 20,
-            "minimum": 0,
+            "description": "每个素材箱返回多少个素材名。 [min=0, max=20]",
             "title": "Sample",
             "type": "integer"
           }
@@ -305,7 +1276,7 @@
     {
       "name": "qing_media_markers_to_subclips",
       "title": "按标记生成子剪辑",
-      "layer": "媒体池与归档",
+      "layer": "媒体池与归档（Tier 3）",
       "summary": "读取某条素材（或当前时间线片段所用素材）上的标记，把每段标记区间导成子剪辑放进媒体池。用于挑条、卡点切片、审片修改点的批量落库。",
       "side_effects": "【副作用】向媒体池写入新的子剪辑条目（原素材不变）。\n【触发时机】素材上已经打好标记、需要把标记区间变成可单独剪辑的片段时间。",
       "annotations": {
@@ -328,17 +1299,13 @@
           },
           "default_duration": {
             "default": 24,
-            "description": "标记没有时长时，子剪辑取多少帧。",
-            "maximum": 10000,
-            "minimum": 1,
+            "description": "标记没有时长时，子剪辑取多少帧。 [min=1, max=10000]",
             "title": "Default Duration",
             "type": "integer"
           },
           "min_gap": {
             "default": 0,
-            "description": "标记间隔小于该帧数时合并成一条子剪辑。",
-            "maximum": 100000,
-            "minimum": 0,
+            "description": "标记间隔小于该帧数时合并成一条子剪辑。 [min=0, max=100000]",
             "title": "Min Gap",
             "type": "integer"
           },
@@ -359,7 +1326,7 @@
     {
       "name": "qing_media_scan_folder",
       "title": "预扫素材目录",
-      "layer": "媒体池与归档",
+      "layer": "媒体池与归档（Tier 3）",
       "summary": "只读扫描本地目录，统计可导入的视频/音频/静帧数量、总大小，并按机位与日期给出分箱建议。不会导入任何素材。",
       "side_effects": "【副作用】只读文件系统，不触碰 Resolve 工程。\n【触发时机】批量导入之前先用它确认路径正确、素材数量与预期一致。",
       "annotations": {
@@ -383,9 +1350,7 @@
           },
           "limit": {
             "default": 50,
-            "description": "最多返回多少个文件的明细。",
-            "maximum": 200,
-            "minimum": 1,
+            "description": "最多返回多少个文件的明细。 [min=1, max=200]",
             "title": "Limit",
             "type": "integer"
           }
@@ -400,7 +1365,7 @@
     {
       "name": "qing_media_search",
       "title": "在媒体池里搜索素材",
-      "layer": "媒体池与归档",
+      "layer": "媒体池与归档（Tier 3）",
       "summary": "按名称/路径/元数据关键字在媒体池里检索素材，返回名称、路径、时长与所在素材箱。",
       "side_effects": "【副作用】只读。\n【触发时机】需要确认素材名、挑选目标素材、或在批量操作前核对范围时。",
       "annotations": {
@@ -423,9 +1388,7 @@
           },
           "limit": {
             "default": 30,
-            "description": "最多返回条目数。",
-            "maximum": 200,
-            "minimum": 1,
+            "description": "最多返回条目数。 [min=1, max=200]",
             "title": "Limit",
             "type": "integer"
           }
@@ -440,7 +1403,7 @@
     {
       "name": "qing_media_set_metadata",
       "title": "批量写素材元数据",
-      "layer": "媒体池与归档",
+      "layer": "媒体池与归档（Tier 3）",
       "summary": "给指定素材（按名称/路径匹配）批量写入 Scene、Take、Camera #、Keywords、Description、Shot 等元数据字段。匹配不到或写入失败的素材会逐条回报。",
       "side_effects": "【副作用】修改媒体池条目的元数据字段（可被再次覆盖，属于破坏性写入）。\n【触发时机】场记信息导入后需要落库、或按场次/机位整理素材时。",
       "annotations": {
@@ -452,9 +1415,6 @@
       "input_schema": {
         "properties": {
           "metadata": {
-            "additionalProperties": {
-              "type": "string"
-            },
             "description": "要写入的字段，如 {\"Scene\": \"12A\", \"Take\": \"3\", \"Camera #\": \"A\"}。",
             "title": "Metadata",
             "type": "object"
@@ -487,9 +1447,268 @@
       }
     },
     {
+      "name": "qing_edit_ops",
+      "title": "时间线精剪操作（21.1–21.1.2）",
+      "layer": "时间线与精剪（Tier 3）",
+      "summary": "覆盖 Resolve 21.1–21.1.2 原生精剪 API：`delete_gaps`、`move_items`、`ripple_delete_silence`、`add_transition`、`get_fades`/`set_fades`、`get_speed`/`set_speed`、`copy_attributes`、`get_blanking`/`set_blanking`。",
+      "side_effects": "【副作用】get_* 为只读；其余操作会修改时间线或片段属性，并先建立检查点备份。\n【触发时机】删空隙、波纹删静音、加转场、设淡入淡出/变速、复制属性或遮幅时。",
+      "annotations": {
+        "read_only": false,
+        "destructive": false,
+        "idempotent": false,
+        "open_world": false
+      },
+      "input_schema": {
+        "properties": {
+          "action": {
+            "description": "精剪操作类型。",
+            "enum": [
+              "delete_gaps",
+              "move_items",
+              "ripple_delete_silence",
+              "add_transition",
+              "get_fades",
+              "set_fades",
+              "get_speed",
+              "set_speed",
+              "copy_attributes",
+              "get_blanking",
+              "set_blanking"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "track_type": {
+            "default": "video",
+            "description": "目标轨道类型。",
+            "enum": [
+              "video",
+              "audio"
+            ],
+            "title": "Track Type",
+            "type": "string"
+          },
+          "track_index": {
+            "default": 1,
+            "description": "目标轨道序号（1 基）。 [min=1]",
+            "title": "Track Index",
+            "type": "integer"
+          },
+          "item_index": {
+            "default": 0,
+            "description": "单片段操作的片段序号（0 基）。 [min=0]",
+            "title": "Item Index",
+            "type": "integer"
+          },
+          "item_indices": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "description": "多片段操作的片段序号列表（0 基）。",
+            "title": "Item Indices"
+          },
+          "options": {
+            "additionalProperties": true,
+            "type": "object",
+            "description": "透传给官方 API 的字典参数（如 position/fades/speedOptions/transitionOptions）。",
+            "title": "Options"
+          },
+          "move_linked": {
+            "default": true,
+            "description": "move_items 是否联动移动链接片段。",
+            "title": "Move Linked",
+            "type": "boolean"
+          },
+          "subframe_precision": {
+            "default": false,
+            "description": "move_items 是否启用子帧精度。",
+            "title": "Subframe Precision",
+            "type": "boolean"
+          },
+          "timeline_name": {
+            "type": "string",
+            "description": "时间线名称；留空为当前时间线。",
+            "title": "Timeline Name"
+          },
+          "allow_without_backup": {
+            "default": false,
+            "description": "跳过备份直接写入。",
+            "title": "Allow Without Backup",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "qing_edit_opsArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "qing_effects",
+      "title": "原生效果列表与增删（21.1.2）",
+      "layer": "时间线与精剪（Tier 3）",
+      "summary": "覆盖 Resolve 21.1.2 效果 API：`list`、`add`、`get`、`delete`。",
+      "side_effects": "【副作用】list / get 只读；add / delete 会修改片段效果栈，并先建立检查点备份。\n【触发时机】查询可用 ResolveFX/音频效果并批量挂载或清理片段效果时。",
+      "annotations": {
+        "read_only": false,
+        "destructive": false,
+        "idempotent": false,
+        "open_world": false
+      },
+      "input_schema": {
+        "properties": {
+          "action": {
+            "default": "list",
+            "description": "效果操作类型。",
+            "enum": [
+              "list",
+              "add",
+              "get",
+              "delete"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "media_type": {
+            "type": "string",
+            "description": "list 的媒体类型筛选（如 video / audio）。",
+            "title": "Media Type"
+          },
+          "category": {
+            "default": "ResolveFX",
+            "description": "效果分类（如 ResolveFX / Audio）。",
+            "title": "Category",
+            "type": "string"
+          },
+          "effect_id": {
+            "type": "string",
+            "description": "add 的效果 id。",
+            "title": "Effect Id"
+          },
+          "track_type": {
+            "default": "video",
+            "description": "轨道类型。",
+            "enum": [
+              "video",
+              "audio"
+            ],
+            "title": "Track Type",
+            "type": "string"
+          },
+          "item_index": {
+            "default": 0,
+            "description": "片段序号（0 基）。 [min=0]",
+            "title": "Item Index",
+            "type": "integer"
+          },
+          "effect_indices": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "description": "delete 要删除的效果序号列表（0 基）。",
+            "title": "Effect Indices"
+          },
+          "timeline_name": {
+            "type": "string",
+            "description": "时间线名称；留空为当前时间线。",
+            "title": "Timeline Name"
+          },
+          "allow_without_backup": {
+            "default": false,
+            "description": "跳过备份直接写入。",
+            "title": "Allow Without Backup",
+            "type": "boolean"
+          }
+        },
+        "title": "qing_effectsArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "qing_multicam",
+      "title": "多机位剪辑与自动对齐（21.1）",
+      "layer": "时间线与精剪（Tier 3）",
+      "summary": "覆盖 Resolve 21.1 多机位 API：`create`、`flatten`、`smart_switch`、`auto_align`。",
+      "side_effects": "【副作用】会新建多机位素材或修改时间线片段，执行前自动建立检查点备份。\n【触发时机】同步多机位、智能切镜、展平多机位或波形/时间码对齐片段时。",
+      "annotations": {
+        "read_only": false,
+        "destructive": false,
+        "idempotent": false,
+        "open_world": false
+      },
+      "input_schema": {
+        "properties": {
+          "action": {
+            "description": "多机位操作类型。",
+            "enum": [
+              "create",
+              "flatten",
+              "smart_switch",
+              "auto_align"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "clip_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "description": "create 的媒体池素材名列表。",
+            "title": "Clip Names"
+          },
+          "item_index": {
+            "default": 0,
+            "description": "flatten 的视频片段序号（0 基）。 [min=0]",
+            "title": "Item Index",
+            "type": "integer"
+          },
+          "item_indices": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "description": "auto_align 的视频片段序号列表（0 基）。",
+            "title": "Item Indices"
+          },
+          "grade_option": {
+            "default": 0,
+            "description": "flatten 的调色保留选项（见官方文档 FlattenMulticamGrade）。",
+            "title": "Grade Option",
+            "type": "integer"
+          },
+          "options": {
+            "additionalProperties": true,
+            "type": "object",
+            "description": "透传选项（multicamOptions / smartSwitchSettings / autoAlignOptions）。",
+            "title": "Options"
+          },
+          "timeline_name": {
+            "type": "string",
+            "description": "时间线名称；留空为当前时间线。",
+            "title": "Timeline Name"
+          },
+          "allow_without_backup": {
+            "default": false,
+            "description": "跳过备份直接写入。",
+            "title": "Allow Without Backup",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "qing_multicamArguments",
+        "type": "object"
+      }
+    },
+    {
       "name": "qing_timeline_add_clips",
       "title": "向轨道追加/插入片段",
-      "layer": "时间线编辑",
+      "layer": "时间线与精剪（Tier 3）",
       "summary": "按指令列表把媒体池素材放进时间线的指定视频/音频轨道：给 record_frame 就是精准插入（后面的片段自动让位），不给就是追加到轨道末尾。一个调用里可以混排多条指令。",
       "side_effects": "【副作用】向时间线写入片段（不改动已有片段内容；插入会产生位移）。\n【触发时机】粗剪落片、补空镜、给音乐卡点铺素材时。",
       "annotations": {
@@ -522,9 +1741,7 @@
                 },
                 "track_index": {
                   "default": 1,
-                  "description": "轨道序号（1 基）。",
-                  "maximum": 99,
-                  "minimum": 1,
+                  "description": "轨道序号（1 基）。 [min=1, max=99]",
                   "title": "Track Index",
                   "type": "integer"
                 },
@@ -580,7 +1797,7 @@
     {
       "name": "qing_timeline_add_markers",
       "title": "批量添加彩色标记",
-      "layer": "时间线编辑",
+      "layer": "时间线与精剪（Tier 3）",
       "summary": "在时间线上批量添加彩色标记（帧位置 + 颜色 + 标题 + 备注 + 持续帧数 + 自定义数据）。适合音乐卡点、审片修改定位、场记对应。重复帧号的标记会被覆盖。",
       "side_effects": "【副作用】在时间线标记轨上写入标记（同一帧的旧标记会被新的覆盖）。\n【触发时机】卡点打点、审片意见落点、批量生成场记标记之后。",
       "annotations": {
@@ -639,9 +1856,7 @@
                 },
                 "duration": {
                   "default": 1,
-                  "description": "标记持续帧数，默认 1 帧。",
-                  "maximum": 100000,
-                  "minimum": 1,
+                  "description": "标记持续帧数，默认 1 帧。 [min=1, max=100000]",
                   "title": "Duration",
                   "type": "integer"
                 },
@@ -687,7 +1902,7 @@
     {
       "name": "qing_timeline_create",
       "title": "新建时间线",
-      "layer": "时间线编辑",
+      "layer": "时间线与精剪（Tier 3）",
       "summary": "新建一条时间线：可指定名称、分辨率、帧率；可选择用媒体池里已选中的素材或指定素材箱的素材自动填充。",
       "side_effects": "【副作用】在工程里新增一条时间线并把它设为当前时间线（不删除任何已有内容）。\n【触发时机】开始一个新剪辑任务、或需要为不同交付版本（16:9 / 竖屏 / 4K）各建一条时间线时。",
       "annotations": {
@@ -705,32 +1920,28 @@
           },
           "width": {
             "default": 1920,
-            "description": "时间线宽度（像素）。",
-            "maximum": 16384,
-            "minimum": 16,
+            "description": "时间线宽度（像素）。 [min=16, max=16384]",
             "title": "Width",
             "type": "integer"
           },
           "height": {
             "default": 1080,
-            "description": "时间线高度（像素）。",
-            "maximum": 16384,
-            "minimum": 16,
+            "description": "时间线高度（像素）。 [min=16, max=16384]",
             "title": "Height",
             "type": "integer"
           },
           "fps": {
-            "anyOf": [
+            "default": 24.0,
+            "description": "帧率，支持 24 / 25 / 23.976 / '29.97 DF' 等写法。",
+            "title": "Fps",
+            "oneOf": [
               {
                 "type": "number"
               },
               {
                 "type": "string"
               }
-            ],
-            "default": 24.0,
-            "description": "帧率，支持 24 / 25 / 23.976 / '29.97 DF' 等写法。",
-            "title": "Fps"
+            ]
           },
           "from_media_pool": {
             "default": false,
@@ -754,7 +1965,7 @@
     {
       "name": "qing_timeline_delete_clips",
       "title": "批量删除片段时间线片段",
-      "layer": "时间线编辑",
+      "layer": "时间线与精剪（Tier 3）",
       "summary": "删除指定轨道上的片段（可选 ripple 删除）。执行前会强制建立检查点（保存工程 + 复制时间线）。",
       "side_effects": "【副作用】从时间线上移除片段（不可用 Resolve 撤销恢复脚本操作，只能靠备份时间线回滚）。\n【触发时机】重剪、清理空轨道、批量删错素材时。\n【自动备份】执行前会 SaveProject() 并 DuplicateTimeline 生成 `[Backup_HHMMSS]_原时间线名`。",
       "annotations": {
@@ -778,9 +1989,7 @@
           },
           "track_index": {
             "default": 1,
-            "description": "轨道序号（1 基）。",
-            "maximum": 99,
-            "minimum": 1,
+            "description": "轨道序号（1 基）。 [min=1, max=99]",
             "title": "Track Index",
             "type": "integer"
           },
@@ -824,7 +2033,7 @@
     {
       "name": "qing_timeline_delete_markers",
       "title": "删除时间线标记",
-      "layer": "时间线编辑",
+      "layer": "时间线与精剪（Tier 3）",
       "summary": "按颜色、按帧号或按 customData 删除标记。三种模式互斥：by_color 删除整条时间线上该颜色的全部标记（传 all 等于清空所有标记，很危险）；by_frame 只删指定帧上的标记；by_custom_data 按自定义数据精确匹配。适合审片意见改完一轮后清场，或重打同色卡点前先清空。注意：标记不参与渲染，但删掉后只能靠备份时间线找回。",
       "side_effects": "【副作用】从时间线上移除标记（删掉后只能靠备份时间线找回）。\n【触发时机】重打标记、清理审片意见、批量删错颜色时。\n【自动备份】执行前会 SaveProject() 并 DuplicateTimeline 生成 `[Backup_HHMMSS]_原时间线名`。",
       "annotations": {
@@ -890,7 +2099,7 @@
     {
       "name": "qing_timeline_export",
       "title": "导出时间线交换格式",
-      "layer": "时间线编辑",
+      "layer": "时间线与精剪（Tier 3）",
       "summary": "把时间线导出成 AAF / FCP7 XML / FCPXML / EDL / OTIO / ALE / CDL / Dolby Vision / HDR10 等交换文件，用于交给 Pro Tools、Premiere、Final Cut 或归档。只导出剪辑结构，不含渲染画面（要画面请用交付队列）；文件已存在时会被直接覆盖。",
       "side_effects": "【副作用】在磁盘上写出一个交换文件（不修改工程与时间线，但会覆盖同名文件）。\n【触发时机】跨软件交接、声音回批、交付归档时。",
       "annotations": {
@@ -961,7 +2170,7 @@
     {
       "name": "qing_timeline_get_clip_properties",
       "title": "读取片段属性",
-      "layer": "时间线编辑",
+      "layer": "时间线与精剪（Tier 3）",
       "summary": "读取时间线上某片段（或某轨道上的第 N 个片段 / 播放头所在片段）的变换、裁切、动态缩放等属性的当前值。",
       "side_effects": "【副作用】只读。\n【触发时机】修改属性前先看原值，或需要复刻某个片段的构图参数时。",
       "annotations": {
@@ -990,9 +2199,7 @@
           },
           "track_index": {
             "default": 1,
-            "description": "轨道序号（1 基）。",
-            "maximum": 99,
-            "minimum": 1,
+            "description": "轨道序号（1 基）。 [min=1, max=99]",
             "title": "Track Index",
             "type": "integer"
           },
@@ -1009,7 +2216,7 @@
     {
       "name": "qing_timeline_import_srt",
       "title": "导入 SRT 字幕",
-      "layer": "时间线编辑",
+      "layer": "时间线与精剪（Tier 3）",
       "summary": "把 SRT 字幕文件导入时间线生成字幕轨道；也可以直接给条目列表（自动写成临时 SRT）。优先走 Timeline.ImportIntoTimeline（v18.5+ 原生字幕轨），不支持时改用 Fusion 文本片段兜底。",
       "side_effects": "【副作用】向时间线新增字幕/文本片段轨道（不改动已有视频音频）。\n【触发时机】交付需要内嵌字幕、或客户给了 SRT 需要落到时间线上时。",
       "annotations": {
@@ -1035,14 +2242,12 @@
                   "type": "string"
                 },
                 "start_seconds": {
-                  "description": "起始时间（秒）。",
-                  "minimum": 0,
+                  "description": "起始时间（秒）。 [min=0]",
                   "title": "Start Seconds",
                   "type": "number"
                 },
                 "end_seconds": {
-                  "description": "结束时间（秒），必须大于起始时间。",
-                  "minimum": 0,
+                  "description": "结束时间（秒），必须大于起始时间。 [min=0]",
                   "title": "End Seconds",
                   "type": "number"
                 }
@@ -1066,9 +2271,7 @@
           },
           "frame_offset": {
             "default": 0,
-            "description": "整体平移帧数（时间线不是从 0 秒开始对齐时用）。",
-            "maximum": 1000000,
-            "minimum": -1000000,
+            "description": "整体平移帧数（时间线不是从 0 秒开始对齐时用）。 [min=-1000000, max=1000000]",
             "title": "Frame Offset",
             "type": "integer"
           },
@@ -1086,7 +2289,7 @@
     {
       "name": "qing_timeline_inspect",
       "title": "读取时间线结构",
-      "layer": "时间线编辑",
+      "layer": "时间线与精剪（Tier 3）",
       "summary": "读取当前（或指定）时间线：帧率、起止帧、各轨道的片段与轨道状态、标记列表。这是所有时间线类操作前的看地图工具。",
       "side_effects": "【副作用】只读。\n【触发时机】准备插入/修改/删除片段之前，先确认轨道号与片段序号。",
       "annotations": {
@@ -1110,9 +2313,7 @@
           },
           "item_limit": {
             "default": 60,
-            "description": "最多返回多少个片段。",
-            "maximum": 500,
-            "minimum": 1,
+            "description": "最多返回多少个片段。 [min=1, max=500]",
             "title": "Item Limit",
             "type": "integer"
           },
@@ -1130,7 +2331,7 @@
     {
       "name": "qing_timeline_mark_inout",
       "title": "读取/设置/清除入出点",
-      "layer": "时间线编辑",
+      "layer": "时间线与精剪（Tier 3）",
       "summary": "入出点决定交付与导出的范围（Deliver 的 MarkIn/MarkOut 就取自这里）。action=get 读当前入出点（含时间码换算），set 用帧号设定，clear 清除。注意脚本接口只吃帧号，不接受时间码字符串；要按时间码给点，先用 qing_timeline_read_markers 之类确认帧号。",
       "side_effects": "【副作用】改变时间线的入出点标记（会影响后续渲染与导出的范围）。\n【触发时机】只想交付时间线中的某一段而不是整条时间线时。",
       "annotations": {
@@ -1153,15 +2354,13 @@
             "type": "string"
           },
           "mark_in": {
-            "minimum": 0,
             "type": "integer",
-            "description": "set 时必填：入点帧号（时间线绝对帧）。",
+            "description": "set 时必填：入点帧号（时间线绝对帧）。 [min=0]",
             "title": "Mark In"
           },
           "mark_out": {
-            "minimum": 0,
             "type": "integer",
-            "description": "set 时必填：出点帧号，必须大于入点。",
+            "description": "set 时必填：出点帧号，必须大于入点。 [min=0]",
             "title": "Mark Out"
           },
           "mark_type": {
@@ -1188,7 +2387,7 @@
     {
       "name": "qing_timeline_read_markers",
       "title": "读取时间线标记",
-      "layer": "时间线编辑",
+      "layer": "时间线与精剪（Tier 3）",
       "summary": "读取时间线上全部标记（帧号、颜色、标题、备注、持续帧数、自定义数据）。",
       "side_effects": "【副作用】只读。\n【触发时机】给标记做二次加工（如按颜色筛选、转成剪辑点）之前。",
       "annotations": {
@@ -1217,7 +2416,7 @@
     {
       "name": "qing_timeline_set_clip_properties",
       "title": "批量修改片段属性",
-      "layer": "时间线编辑",
+      "layer": "时间线与精剪（Tier 3）",
       "summary": "对一批片段批量写入变换/裁切/动态缩放属性（ZoomX/Y、Pan/Tilt、RotationAngle、Crop*、DynamicZoom*、Opacity 等）。会自动打开对应属性区块的总开关。Resolve 的 SetProperties 是全量校验：任一键非法则该片段整体不变。",
       "side_effects": "【副作用】覆盖片段的变换/裁切参数（破坏性：原有数值会被替换）。\n【触发时机】统一构图（如全部推近 110%）、竖屏适配、批量恢复默认值、给一组镜头统一裁切时。\n【自动备份】执行前会 SaveProject() 并 DuplicateTimeline 生成 `[Backup_HHMMSS]_原时间线名`。",
       "annotations": {
@@ -1307,10 +2506,8 @@
                 "title": "Dynamiczoomenabled"
               },
               "DynamicZoomEase": {
-                "maximum": 3,
-                "minimum": 0,
                 "type": "integer",
-                "description": "动态缩放缓动：0 线性 / 1 缓入 / 2 缓出 / 3 缓入缓出",
+                "description": "动态缩放缓动：0 线性 / 1 缓入 / 2 缓出 / 3 缓入缓出 [min=0, max=3]",
                 "title": "Dynamiczoomease"
               },
               "Opacity": {
@@ -1367,9 +2564,7 @@
           },
           "track_index": {
             "default": 1,
-            "description": "轨道序号（1 基）。",
-            "maximum": 99,
-            "minimum": 1,
+            "description": "轨道序号（1 基）。 [min=1, max=99]",
             "title": "Track Index",
             "type": "integer"
           },
@@ -1407,7 +2602,7 @@
     {
       "name": "qing_timeline_set_track_state",
       "title": "设置轨道锁定/启用",
-      "layer": "时间线编辑",
+      "layer": "时间线与精剪（Tier 3）",
       "summary": "开启或关闭某条轨道的锁定、显示/启用状态，并可重命名轨道。",
       "side_effects": "【副作用】改变轨道状态。锁定后任何写入该轨道的操作都会被 Pre-flight 拦下。\n【触发时机】批量写入前临时解锁目标轨道；或交付前关掉某些轨道。",
       "annotations": {
@@ -1429,9 +2624,7 @@
             "type": "string"
           },
           "track_index": {
-            "description": "轨道序号（1 基）。",
-            "maximum": 99,
-            "minimum": 1,
+            "description": "轨道序号（1 基）。 [min=1, max=99]",
             "title": "Track Index",
             "type": "integer"
           },
@@ -1465,9 +2658,81 @@
       }
     },
     {
+      "name": "qing_transcription",
+      "title": "音频转写与自动字幕（21.0–21.1.2）",
+      "layer": "时间线与精剪（Tier 3）",
+      "summary": "覆盖 Resolve 21.0–21.1.2 转写与字幕 API：`transcribe`、`get`、`set`、`clear`、`create_subtitles`、`subtitles_status`。",
+      "side_effects": "【副作用】get / subtitles_status 只读；其余操作会生成或改写转写与字幕轨，并先建立检查点备份。\n【触发时机】做语音转文字、回写校对文本或一键生成字幕轨时。",
+      "annotations": {
+        "read_only": false,
+        "destructive": false,
+        "idempotent": false,
+        "open_world": false
+      },
+      "input_schema": {
+        "properties": {
+          "action": {
+            "default": "get",
+            "description": "转写/字幕操作类型。",
+            "enum": [
+              "transcribe",
+              "get",
+              "set",
+              "clear",
+              "create_subtitles",
+              "subtitles_status"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "clip_name": {
+            "type": "string",
+            "description": "可选：指定媒体池素材名；留空则作用于当前时间线。",
+            "title": "Clip Name"
+          },
+          "use_speaker_detection": {
+            "type": "boolean",
+            "description": "transcribe 是否启用说话人检测。",
+            "title": "Use Speaker Detection"
+          },
+          "use_nested": {
+            "default": false,
+            "description": "是否操作嵌套片段转写。",
+            "title": "Use Nested",
+            "type": "boolean"
+          },
+          "transcription": {
+            "additionalProperties": true,
+            "type": "object",
+            "description": "set 操作传入的转写结构。",
+            "title": "Transcription"
+          },
+          "caption_settings": {
+            "additionalProperties": true,
+            "type": "object",
+            "description": "create_subtitles 参数（autoCaptionSettings）。",
+            "title": "Caption Settings"
+          },
+          "timeline_name": {
+            "type": "string",
+            "description": "时间线名称；留空为当前时间线。",
+            "title": "Timeline Name"
+          },
+          "allow_without_backup": {
+            "default": false,
+            "description": "跳过备份直接写入。",
+            "title": "Allow Without Backup",
+            "type": "boolean"
+          }
+        },
+        "title": "qing_transcriptionArguments",
+        "type": "object"
+      }
+    },
+    {
       "name": "qing_color_apply_drx",
       "title": "应用 .drx 预设（PowerGrade）",
-      "layer": "Color 调色",
+      "layer": "Color 调色（Tier 3）",
       "summary": "把 .drx 静帧预设（PowerGrade）应用到片段、指定颜色标签的片段组或整条时间线。适合 Log 还原、胶片模拟等完整节点流的批量落地。注意：.drx 只包含调色与节点结构、不含画面；默认只作用于当前 Node Editor 模式（Clip Grade 或 Timeline Grade）那一套节点，需要全部图层时把 apply_to_all_layers 设为 true。",
       "side_effects": "【副作用】在目标片段节点图末尾叠加/应用 DRX 的节点流（破坏性，会改变画面）。\n【触发时机】导入胶片模拟预设、统一 Log→709 管线、把某个镜头的外观复制给整场时。\n【自动备份】执行前会 SaveProject() 并 DuplicateTimeline 生成 `[Backup_HHMMSS]_原时间线名`。",
       "annotations": {
@@ -1559,9 +2824,76 @@
       }
     },
     {
+      "name": "qing_color_auto",
+      "title": "Auto Color 与原生 CDL（21.2）",
+      "layer": "Color 调色（Tier 3）",
+      "summary": "调用 DaVinci Resolve 21.2 新增的 Auto Color 与节点原生 CDL 读取能力：`apply` / `set_enabled` / `get_enabled` / `clear` / `get_cdl`。写入动作前自动执行工程保存与时间线检查点备份。",
+      "side_effects": "【副作用】get_enabled / get_cdl 只读；apply / set_enabled / clear 会修改目标片段调色并先建立检查点备份。\n【触发时机】批量做 Auto Color 预平衡或直接读取节点 ASC CDL 时。",
+      "annotations": {
+        "read_only": false,
+        "destructive": false,
+        "idempotent": false,
+        "open_world": false
+      },
+      "input_schema": {
+        "properties": {
+          "action": {
+            "default": "get_enabled",
+            "description": "操作类型。",
+            "enum": [
+              "apply",
+              "set_enabled",
+              "get_enabled",
+              "clear",
+              "get_cdl"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "item_index": {
+            "default": 0,
+            "description": "视频轨片段序号（0 基）。 [min=0]",
+            "title": "Item Index",
+            "type": "integer"
+          },
+          "track_index": {
+            "default": 1,
+            "description": "视频轨号（1 基）。 [min=1]",
+            "title": "Track Index",
+            "type": "integer"
+          },
+          "node_index": {
+            "default": 1,
+            "description": "get_cdl 的节点序号（1 基）。 [min=1]",
+            "title": "Node Index",
+            "type": "integer"
+          },
+          "enabled": {
+            "default": true,
+            "description": "set_enabled 的开关值。",
+            "title": "Enabled",
+            "type": "boolean"
+          },
+          "timeline_name": {
+            "type": "string",
+            "description": "时间线名称；留空为当前时间线。",
+            "title": "Timeline Name"
+          },
+          "allow_without_backup": {
+            "default": false,
+            "description": "跳过备份直接写入。",
+            "title": "Allow Without Backup",
+            "type": "boolean"
+          }
+        },
+        "title": "qing_color_autoArguments",
+        "type": "object"
+      }
+    },
+    {
       "name": "qing_color_copy_grade",
       "title": "批量复制调色",
-      "layer": "Color 调色",
+      "layer": "Color 调色（Tier 3）",
       "summary": "把源片段（或播放头所在片段）的完整调色节点树复制到一批目标片段（``CopyGrades``）。常用于整场戏统一基础调色后逐条做局部调整。注意：这是**整体覆盖**——目标片段原有的 grade 会被换掉；Resolve 的 API 没有「保留目标节点、只粘贴部分」的选项，关键帧也不会带过去，需要的话得手动补。",
       "side_effects": "【副作用】覆盖目标片段的全部调色节点（破坏性）。\n【触发时机】同一机位/同一场景多个镜头需要统一基底，再做局部微调时。\n【自动备份】执行前会 SaveProject() 并 DuplicateTimeline 生成 `[Backup_HHMMSS]_原时间线名`。",
       "annotations": {
@@ -1619,85 +2951,10 @@
       }
     },
     {
-      "name": "qing_color_grab_frame",
-      "title": "导出当前帧做视觉审片",
-      "layer": "Color 调色",
-      "summary": "把当前播放头画面导出为 PNG/JPG 并把图片直接返回（多模态可直接查看），同时给出文件路径，以及一份从导出文件量出来的像素统计（死白/死黑面积、亮度分位数、饱和度），用于检查曝光、高光、肤色与构图，形成 挂载预设 → 截图审片 → 参数微调 的闭环。注意图片是「显示参考」，不是示波器：精确的信号级判断仍以 Resolve 的波形图为准。",
-      "side_effects": "【副作用】在临时目录写一张静帧文件；会临时把界面切到调色页（不修改工程内容）。\n【触发时机】应用 LUT / DRX / 复制调色之后确认画面；或需要给用户展示某一刻构图时。",
-      "annotations": {
-        "read_only": false,
-        "destructive": false,
-        "idempotent": false,
-        "open_world": false
-      },
-      "input_schema": {
-        "properties": {
-          "file_format": {
-            "default": "png",
-            "description": "导出格式。",
-            "enum": [
-              "png",
-              "jpg"
-            ],
-            "title": "File Format",
-            "type": "string"
-          },
-          "tag": {
-            "default": "frame",
-            "description": "文件名标签，便于区分多张截图（如 'after_lut'）。",
-            "title": "Tag",
-            "type": "string"
-          },
-          "out_dir": {
-            "type": "string",
-            "description": "导出目录；留空用临时目录。",
-            "title": "Out Dir"
-          },
-          "also_grab_selected": {
-            "default": false,
-            "description": "为 true 时额外导出时间线上前 N 个片段的首帧对比图。",
-            "title": "Also Grab Selected",
-            "type": "boolean"
-          },
-          "compare_count": {
-            "default": 3,
-            "description": "also_grab_selected 时导出多少个片段。",
-            "maximum": 10,
-            "minimum": 1,
-            "title": "Compare Count",
-            "type": "integer"
-          },
-          "timeline_name": {
-            "type": "string",
-            "description": "时间线名称；留空为当前时间线。",
-            "title": "Timeline Name"
-          },
-          "grid_count": {
-            "default": 0,
-            "description": "大于 0 时改为返回一张**缩略图网格**（一次覆盖整条时间线的 N 个等距帧，1–48），走官方 Resolve MCP 的 get_thumbnails。比逐帧导静帧快一个数量级，适合「这条时间线整体什么调性」这类问题；需要 Resolve 21.1+ 的官方 MCP。",
-            "maximum": 48,
-            "minimum": 0,
-            "title": "Grid Count",
-            "type": "integer"
-          },
-          "grid_max_dimension": {
-            "default": 1568,
-            "description": "grid_count 生效时整张网格图的长边像素上限。",
-            "maximum": 4096,
-            "minimum": 256,
-            "title": "Grid Max Dimension",
-            "type": "integer"
-          }
-        },
-        "title": "qing_color_grab_frameArguments",
-        "type": "object"
-      }
-    },
-    {
       "name": "qing_color_inspect_nodes",
-      "title": "解析片段节点树",
-      "layer": "Color 调色",
-      "summary": "读取片段（或整条时间线）的调色节点树：节点数量、标签与色标、启用状态、挂载的 LUT、节点内改过的工具组。可批量覆盖多条片段，便于判断调色是否统一。返回的 index 是 1 基序号，**删节点后会整体重排**；要长期引用某个节点请用 label。传 include_grade_detail=true 时会额外读取官方 Resolve MCP 的 describe_grade，拿到脚本 API 读不到的东西：每个节点里参数**实际偏离默认值多少**、以及调过色节点的 ASC CDL 等效值（需 Resolve 21.1+ 且装了官方 MCP，否则该项会被跳过并说明原因）。",
+      "title": "批量检查节点树一致性",
+      "layer": "Color 调色（Tier 3）",
+      "summary": "跨时间线批量读取节点数量、标签、色标、启用状态、挂载的 LUT 与节点内改过的工具组，用于检查多镜头之间的节点结构是否统一。若只看**单个镜头**的实际调色参数偏离值与 ASC CDL 等效值，优先调用官方 MCP 的 `qing_official_describe_grade`（本工具传 include_grade_detail=true 也会按需透传）。返回的 index 是 1 基序号，**删节点后会整体重排**；要长期引用某个节点请用 label。",
       "side_effects": "【副作用】只读（唯一例外：某些版本读取节点 LUT 会触发一次 LUT 列表刷新）。\n【触发时机】接手一镜调色、检查批量套用结果、或决定要挂 LUT 到第几个节点之前。",
       "annotations": {
         "read_only": true,
@@ -1714,9 +2971,7 @@
           },
           "track_index": {
             "default": 1,
-            "description": "视频轨道序号（1 基）。",
-            "maximum": 99,
-            "minimum": 1,
+            "description": "视频轨道序号（1 基）。 [min=1, max=99]",
             "title": "Track Index",
             "type": "integer"
           },
@@ -1733,9 +2988,7 @@
           },
           "max_clips": {
             "default": 30,
-            "description": "whole_timeline 时最多检查多少个片段。",
-            "maximum": 200,
-            "minimum": 1,
+            "description": "whole_timeline 时最多检查多少个片段。 [min=1, max=200]",
             "title": "Max Clips",
             "type": "integer"
           },
@@ -1764,7 +3017,7 @@
     {
       "name": "qing_color_label_nodes",
       "title": "给节点命名/上色",
-      "layer": "Color 调色",
+      "layer": "Color 调色（Tier 3）",
       "summary": "给片段的节点设置标签（label）与色标（color）。节点序号会随增删节点重排，而标签不会——想让「第 3 个节点」这类指令长期可靠，先用本工具把关键节点命名成 LOOK / BALANCE / GRAIN 之类，后续所有节点工具都可以改用 node_label 定位。标签默认宽度下最多显示 12 个字符，随 still 一起保存。",
       "side_effects": "【副作用】修改节点标签与色标（可逆：再调用一次改回去即可；不影响画面）。\n【触发时机】建立稳定节点流命名（Log 还原/风格/颗粒各一层）、批量整理别人交付的工程、或准备用 node_label 寻址前。\n【自动备份】执行前会 SaveProject() 并 DuplicateTimeline 生成 `[Backup_HHMMSS]_原时间线名`。",
       "annotations": {
@@ -1776,9 +3029,7 @@
       "input_schema": {
         "properties": {
           "label": {
-            "description": "新标签（建议 ≤12 个字符，过长会被截断显示）。",
-            "maxLength": 64,
-            "minLength": 1,
+            "description": "新标签（建议 ≤12 个字符，过长会被截断显示）。 [minLen=1, maxLen=64]",
             "title": "Label",
             "type": "string"
           },
@@ -1804,9 +3055,7 @@
           },
           "track_index": {
             "default": 1,
-            "description": "视频轨道序号（1 基）。",
-            "maximum": 99,
-            "minimum": 1,
+            "description": "视频轨道序号（1 基）。 [min=1, max=99]",
             "title": "Track Index",
             "type": "integer"
           },
@@ -1826,7 +3075,7 @@
     {
       "name": "qing_color_set_lut",
       "title": "在节点上挂载 3D LUT",
-      "layer": "Color 调色",
+      "layer": "Color 调色（Tier 3）",
       "summary": "把 .cube/.ilut/.olut 3D LUT 挂到指定片段的指定节点上，可一次批量套用到多片段（如整条时间线的 Log 还原）。节点用 node_label（推荐，删节点不会错位）或 1 基 node_index 定位。注意：Resolve 没有「只读挂载」，该节点原有 LUT 会被直接替换；返回值里回读被覆盖的原 LUT。",
       "side_effects": "【副作用】覆盖目标节点原有的 LUT（破坏性：原 LUT 被替换；备份时间线可回滚，但 Resolve 原生撤销不保证可用）。\n【触发时机】Log 素材需要统一还原、批量套拍风格 LUT、或临时替换 LUT 做 A/B 对比。\n【自动备份】执行前会 SaveProject() 并 DuplicateTimeline 生成 `[Backup_HHMMSS]_原时间线名`。",
       "annotations": {
@@ -1860,9 +3109,7 @@
           },
           "track_index": {
             "default": 1,
-            "description": "视频轨道序号（1 基）。",
-            "maximum": 99,
-            "minimum": 1,
+            "description": "视频轨道序号（1 基）。 [min=1, max=99]",
             "title": "Track Index",
             "type": "integer"
           },
@@ -1905,7 +3152,7 @@
     {
       "name": "qing_color_set_node_enabled",
       "title": "启用/旁通节点",
-      "layer": "Color 调色",
+      "layer": "Color 调色（Tier 3）",
       "summary": "开启或旁通（bypass）指定片段的指定节点，用于 A/B 对比单步调色效果。只改这一个节点，不会碰到其它被单独旁通的节点（调色台的「全部启用」会误开那些节点）。节点用 node_label（推荐）或 1 基 node_index 定位。",
       "side_effects": "【副作用】改变节点启用状态（破坏性：会改变最终画面）。\n【触发时机】对比某一节点的贡献、临时关掉 LUT 检查原片、或批量统一旁通某个固定节点。\n【自动备份】执行前会 SaveProject() 并 DuplicateTimeline 生成 `[Backup_HHMMSS]_原时间线名`。",
       "annotations": {
@@ -1939,9 +3186,7 @@
           },
           "track_index": {
             "default": 1,
-            "description": "视频轨道序号（1 基）。",
-            "maximum": 99,
-            "minimum": 1,
+            "description": "视频轨道序号（1 基）。 [min=1, max=99]",
             "title": "Track Index",
             "type": "integer"
           },
@@ -1965,89 +3210,80 @@
       }
     },
     {
-      "name": "qing_fusion_add_tool",
-      "title": "添加 Fusion 节点",
-      "layer": "Fusion 合成",
-      "summary": "给片段的 Fusion 合成添加一个节点（TextPlus / Transform / ColorCorrector / Merge / Blur 等），可同时写入初始输入值。片段没有合成时会自动新建。注意：Fusion 界面里只有「恰好选中一个节点」时才把新节点接在其后（手册 p1304/p1307），而脚本 AddTool 新建的节点默认是**未连线**的；未连线的节点不参与输出、画面不会变。connect_to_output=true 会尝试把它接到 MediaOut，但脚本接口对连线的支持随版本而异——返回值里 connected_to_output=false 就说明没接上，需要到 Fusion 页面手动连线（或在已选中单个节点时再试）。",
-      "side_effects": "【副作用】在片段上新增 Fusion 节点并可能改写合成连线（破坏性，可用备份时间线回滚）。\n【触发时机】要加字幕条、角标、水印、简单合成或局部模糊时。\n【自动备份】执行前会 SaveProject() 并 DuplicateTimeline 生成 `[Backup_HHMMSS]_原时间线名`。",
+      "name": "qing_audio_ai",
+      "title": "音频 AI 与响度处理（21.0–21.1.2）",
+      "layer": "音频 AI 与相册（Tier 3）",
+      "summary": "覆盖 Resolve 21.0–21.1.2 音频能力：`normalize`、`normalize_modes`、`analyze_levels`、`get_voice_isolation`/`set_voice_isolation`（支持轨道级或片段级）、`classify`/`clear_classification` 与 `generate_speech`。",
+      "side_effects": "【副作用】normalize_modes / analyze_levels / get_voice_isolation 只读；写入动作会修改音轨/片段或生成语音素材并先备份。\n【触发时机】做响度标准化、AI 人声隔离、音频分类或语音生成时。",
       "annotations": {
         "read_only": false,
-        "destructive": true,
+        "destructive": false,
         "idempotent": false,
         "open_world": false
       },
       "input_schema": {
         "properties": {
-          "tool_type": {
-            "description": "Fusion 节点类型，见工具描述里的白名单。",
-            "title": "Tool Type",
+          "action": {
+            "description": "音频操作类型。",
+            "enum": [
+              "normalize",
+              "normalize_modes",
+              "analyze_levels",
+              "get_voice_isolation",
+              "set_voice_isolation",
+              "classify",
+              "clear_classification",
+              "generate_speech"
+            ],
+            "title": "Action",
             "type": "string"
           },
-          "inputs": {
+          "scope": {
+            "default": "track",
+            "description": "作用域：track / item / clip。",
+            "enum": [
+              "track",
+              "item",
+              "clip"
+            ],
+            "title": "Scope",
+            "type": "string"
+          },
+          "track_index": {
+            "default": 1,
+            "description": "音轨号（1 基）。 [min=1]",
+            "title": "Track Index",
+            "type": "integer"
+          },
+          "item_index": {
+            "type": "integer",
+            "description": "音频片段序号（0 基）。 [min=0]",
+            "title": "Item Index"
+          },
+          "item_indices": {
             "items": {
-              "description": "要写入的 Fusion 输入。",
-              "properties": {
-                "name": {
-                  "description": "输入名（如 StyledText / Size / Center）。",
-                  "title": "Name",
-                  "type": "string"
-                },
-                "value": {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "type": "number"
-                    },
-                    {
-                      "type": "integer"
-                    },
-                    {
-                      "type": "boolean"
-                    },
-                    {
-                      "additionalProperties": {
-                        "type": "number"
-                      },
-                      "type": "object"
-                    }
-                  ],
-                  "description": "输入值。文本用字符串；数值用数字；Center 这类点坐标用 {\"1\": x, \"2\": y}。",
-                  "title": "Value"
-                },
-                "time": {
-                  "type": "integer",
-                  "description": "给关键帧时的时间（帧）；留空表示静态值。",
-                  "title": "Time"
-                }
-              },
-              "required": [
-                "name",
-                "value"
-              ],
-              "title": "FusionInputSpec",
-              "type": "object"
+              "type": "integer"
             },
             "type": "array",
-            "description": "要同时写入的输入值，如 StyledText / Size / Center。",
-            "title": "Inputs"
+            "description": "normalize 片段序号列表（0 基）。",
+            "title": "Item Indices"
           },
-          "item_index": {
-            "type": "integer",
-            "description": "片段序号（0 基）；留空取播放头所在片段。",
-            "title": "Item Index"
+          "standard": {
+            "default": "EBU R128",
+            "description": "analyze_levels 标准名（如 BS.1770-4 / EBU R128）。",
+            "title": "Standard",
+            "type": "string"
           },
-          "comp_index": {
-            "type": "integer",
-            "description": "合成序号（1 基）；留空用第一个。",
-            "title": "Comp Index"
+          "timecode": {
+            "type": "string",
+            "description": "generate_speech 插入时间码。",
+            "title": "Timecode"
           },
-          "connect_to_output": {
-            "default": true,
-            "description": "是否自动把新节点接到 MediaOut（简单单节点场景建议 true）。",
-            "title": "Connect To Output",
-            "type": "boolean"
+          "options": {
+            "additionalProperties": true,
+            "type": "object",
+            "description": "透传给官方 API 的字典参数（voiceIsolationState / normalizeAudioOptions / speechSettings）。",
+            "title": "Options"
           },
           "timeline_name": {
             "type": "string",
@@ -2056,150 +3292,150 @@
           },
           "allow_without_backup": {
             "default": false,
-            "description": "备份失败时是否仍继续。",
+            "description": "跳过备份直接写入。",
             "title": "Allow Without Backup",
             "type": "boolean"
           }
         },
         "required": [
-          "tool_type"
+          "action"
         ],
-        "title": "qing_fusion_add_toolArguments",
+        "title": "qing_audio_aiArguments",
         "type": "object"
       }
     },
     {
-      "name": "qing_fusion_inspect",
-      "title": "查看片段 Fusion 合成",
-      "layer": "Fusion 合成",
-      "summary": "列出片段上的 Fusion 合成与其中所有节点（名称、类型、常用输入当前值）。",
-      "side_effects": "【副作用】只读。\n【触发时机】要在已有合成里改文字/位置之前，先确认节点名。",
-      "annotations": {
-        "read_only": true,
-        "destructive": false,
-        "idempotent": true,
-        "open_world": false
-      },
-      "input_schema": {
-        "properties": {
-          "item_index": {
-            "type": "integer",
-            "description": "片段序号（0 基，视频轨道 1）；留空取播放头所在片段。",
-            "title": "Item Index"
-          },
-          "timeline_name": {
-            "type": "string",
-            "description": "时间线名称；留空为当前时间线。",
-            "title": "Timeline Name"
-          }
-        },
-        "title": "qing_fusion_inspectArguments",
-        "type": "object"
-      }
-    },
-    {
-      "name": "qing_fusion_set_input",
-      "title": "修改 Fusion 节点属性",
-      "layer": "Fusion 合成",
-      "summary": "修改已有 Fusion 节点的输入值（文本、坐标、数值、颜色），可批量。例如把 TextPlus 的 StyledText 改成新文案、把 Transform 的 Size 改成 1.2。",
-      "side_effects": "【副作用】覆盖节点输入值（破坏性：原值被替换，可用备份时间线回滚）。\n【触发时机】改字幕文案、微调位置缩放、批量统一角标透明度时。\n【自动备份】执行前会 SaveProject() 并 DuplicateTimeline 生成 `[Backup_HHMMSS]_原时间线名`。",
+      "name": "qing_photo_album",
+      "title": "照片相册工作流（21.1.2）",
+      "layer": "音频 AI 与相册（Tier 3）",
+      "summary": "覆盖 Resolve 21.1.2 Photo Album API：`count`、`current`、`create_empty`、`create_from_photos`、`delete`、`add_photos`、`set_render_settings`、`quick_export`。",
+      "side_effects": "【副作用】count / current 只读；其余操作会创建/删除相册、添加照片或触发快速导出。\n【触发时机】在 Resolve 21.1.2+ 里管理照片相册与批量导出静帧时。",
       "annotations": {
         "read_only": false,
-        "destructive": true,
+        "destructive": false,
         "idempotent": false,
         "open_world": false
       },
       "input_schema": {
         "properties": {
-          "tool_name": {
-            "description": "节点名，如 'TextPlus1'（可用 qing_fusion_inspect 查）。",
-            "title": "Tool Name",
+          "action": {
+            "default": "count",
+            "description": "相册操作类型。",
+            "enum": [
+              "count",
+              "current",
+              "create_empty",
+              "create_from_photos",
+              "delete",
+              "add_photos",
+              "set_render_settings",
+              "quick_export"
+            ],
+            "title": "Action",
             "type": "string"
           },
-          "inputs": {
-            "description": "要写入的输入列表。",
-            "items": {
-              "description": "要写入的 Fusion 输入。",
-              "properties": {
-                "name": {
-                  "description": "输入名（如 StyledText / Size / Center）。",
-                  "title": "Name",
-                  "type": "string"
-                },
-                "value": {
-                  "anyOf": [
-                    {
-                      "type": "string"
-                    },
-                    {
-                      "type": "number"
-                    },
-                    {
-                      "type": "integer"
-                    },
-                    {
-                      "type": "boolean"
-                    },
-                    {
-                      "additionalProperties": {
-                        "type": "number"
-                      },
-                      "type": "object"
-                    }
-                  ],
-                  "description": "输入值。文本用字符串；数值用数字；Center 这类点坐标用 {\"1\": x, \"2\": y}。",
-                  "title": "Value"
-                },
-                "time": {
-                  "type": "integer",
-                  "description": "给关键帧时的时间（帧）；留空表示静态值。",
-                  "title": "Time"
-                }
-              },
-              "required": [
-                "name",
-                "value"
-              ],
-              "title": "FusionInputSpec",
-              "type": "object"
-            },
-            "title": "Inputs",
-            "type": "array"
-          },
-          "item_index": {
-            "type": "integer",
-            "description": "片段序号（0 基）；留空取播放头所在片段。",
-            "title": "Item Index"
-          },
-          "comp_index": {
-            "type": "integer",
-            "description": "合成序号（1 基）；留空用第一个。",
-            "title": "Comp Index"
-          },
-          "timeline_name": {
+          "name": {
             "type": "string",
-            "description": "时间线名称；留空为当前时间线。",
-            "title": "Timeline Name"
+            "description": "新建相册名称。",
+            "title": "Name"
           },
-          "allow_without_backup": {
-            "default": false,
-            "description": "备份失败时是否仍继续。",
-            "title": "Allow Without Backup",
+          "photo_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "description": "媒体池照片素材名列表。",
+            "title": "Photo Names"
+          },
+          "preset_name": {
+            "type": "string",
+            "description": "quick_export 的预设名。",
+            "title": "Preset Name"
+          },
+          "options": {
+            "additionalProperties": true,
+            "type": "object",
+            "description": "渲染设置字典（PhotoRenderSettings / PhotoQuickExportRenderSettings）。",
+            "title": "Options"
+          }
+        },
+        "title": "qing_photo_albumArguments",
+        "type": "object"
+      }
+    },
+    {
+      "name": "qing_dctl_presets",
+      "title": "DCTL 校验加密与渲染预设/快导（21.1）",
+      "layer": "DCTL 与交付（Tier 3）",
+      "summary": "覆盖 Resolve 21.1 DCTL 与交付增强 API：`validate_dctl`、`encrypt_dctl`、`update_render_preset`、`set_quick_export_enabled`、`audio_render_formats`、`audio_render_codecs`、`quick_export`、`quick_export_status`。",
+      "side_effects": "【副作用】validate_dctl / audio_render_* / quick_export_status 只读；其余操作会加密 DCTL、改预设或启动快速导出。\n【触发时机】在写入 DCTL 后做原生语法校验、管理快导预设或查询纯音频导出编码时。",
+      "annotations": {
+        "read_only": false,
+        "destructive": false,
+        "idempotent": false,
+        "open_world": false
+      },
+      "input_schema": {
+        "properties": {
+          "action": {
+            "description": "操作类型。",
+            "enum": [
+              "validate_dctl",
+              "encrypt_dctl",
+              "update_render_preset",
+              "set_quick_export_enabled",
+              "audio_render_formats",
+              "audio_render_codecs",
+              "quick_export",
+              "quick_export_status"
+            ],
+            "title": "Action",
+            "type": "string"
+          },
+          "dctl_source": {
+            "type": "string",
+            "description": "validate_dctl 的 DCTL 源码文本。",
+            "title": "Dctl Source"
+          },
+          "input_path": {
+            "type": "string",
+            "description": "encrypt_dctl 的源 DCTL 文件路径。",
+            "title": "Input Path"
+          },
+          "preset_name": {
+            "type": "string",
+            "description": "渲染/快导预设名。",
+            "title": "Preset Name"
+          },
+          "enabled": {
+            "default": true,
+            "description": "set_quick_export_enabled 的开关。",
+            "title": "Enabled",
             "type": "boolean"
+          },
+          "format_ext": {
+            "type": "string",
+            "description": "audio_render_codecs 的格式扩展名（如 wav / mp3）。",
+            "title": "Format Ext"
+          },
+          "options": {
+            "additionalProperties": true,
+            "type": "object",
+            "description": "透传字典参数（encryptDCTLOptions / presetInfo）。",
+            "title": "Options"
           }
         },
         "required": [
-          "tool_name",
-          "inputs"
+          "action"
         ],
-        "title": "qing_fusion_set_inputArguments",
+        "title": "qing_dctl_presetsArguments",
         "type": "object"
       }
     },
     {
       "name": "qing_deliver_delete_jobs",
       "title": "删除队列任务",
-      "layer": "Deliver 交付",
+      "layer": "DCTL 与交付（Tier 3）",
       "summary": "从交付队列里删除渲染任务（不删除已经渲染出的文件）。",
       "side_effects": "【副作用】移除队列条目（破坏性：无法从脚本恢复队列配置）。\n【触发时机】渲染完成后清理队列，或入队参数有误需要重来时。",
       "annotations": {
@@ -2226,7 +3462,7 @@
     {
       "name": "qing_deliver_formats",
       "title": "查询可用渲染格式与分辨率",
-      "layer": "Deliver 交付",
+      "layer": "DCTL 与交付（Tier 3）",
       "summary": "列出当前工程可用的渲染格式（格式名 → 文件扩展名）、音频格式、以及指定格式下的编码与分辨率。GetRenderCodecs 收的是**文件扩展名**（如 mp4/mov），不是格式名，本工具会自动换算。不同 Resolve 安装可选格式不同，配置渲染前先查一次能少踩很多坑。",
       "side_effects": "【副作用】只读。\n【触发时机】要指定编码/分辨率，或想确认当前工程到底能出哪些格式时。",
       "annotations": {
@@ -2256,7 +3492,7 @@
     {
       "name": "qing_deliver_list_presets",
       "title": "列出交付渲染预设",
-      "layer": "Deliver 交付",
+      "layer": "DCTL 与交付（Tier 3）",
       "summary": "列出当前工程可用的 Deliver 渲染预设（GetRenderPresetList），并报告当前已加载的预设与输出设置。",
       "side_effects": "【副作用】只读。\n【触发时机】准备渲染之前先看有哪些预设可用（不同机器预设不同）。",
       "annotations": {
@@ -2274,7 +3510,7 @@
     {
       "name": "qing_deliver_queue_status",
       "title": "查询交付队列状态",
-      "layer": "Deliver 交付",
+      "layer": "DCTL 与交付（Tier 3）",
       "summary": "列出渲染队列中的全部任务（id、名称、时间线、状态、完成百分比）。",
       "side_effects": "【副作用】只读。\n【触发时机】入队之后启动之前核对；渲染中轮询进度。",
       "annotations": {
@@ -2292,7 +3528,7 @@
     {
       "name": "qing_deliver_render_settings",
       "title": "直接写入渲染设置",
-      "layer": "Deliver 交付",
+      "layer": "DCTL 与交付（Tier 3）",
       "summary": "绕过预设，直接写 Resolve 的 RenderSettings（输出目录/文件名/格式/编码/分辨率/帧率/画质/色彩空间/alpha/字幕/渲染区间/同名文件策略）。只改设置，不入队；写完可用 qing_deliver_setup_job 入队。适合预设覆盖不到的细节（ColorSpaceTag、AlphaMode、UniqueFilenameStyle 这些），或要精确复现某台机器的交付规格。",
       "side_effects": "【副作用】改写当前工程的渲染设置（影响到之后入队的每个任务），不动时间线内容。\n【触发时机】预设不够用、要精确控制编码/色彩标签/字幕嵌入方式时。",
       "annotations": {
@@ -2324,28 +3560,25 @@
             "title": "Codec"
           },
           "width": {
-            "maximum": 16384,
-            "minimum": 16,
             "type": "integer",
-            "description": "输出宽度（像素）。",
+            "description": "输出宽度（像素）。 [min=16, max=16384]",
             "title": "Width"
           },
           "height": {
-            "maximum": 16384,
-            "minimum": 16,
             "type": "integer",
-            "description": "输出高度（像素）。",
+            "description": "输出高度（像素）。 [min=16, max=16384]",
             "title": "Height"
           },
           "frame_rate": {
-            "exclusiveMinimum": 0,
-            "maximum": 240,
             "type": "number",
-            "description": "输出帧率（如 24 / 25 / 29.97）。",
+            "description": "输出帧率（如 24 / 25 / 29.97）。 [gt=0, max=240]",
             "title": "Frame Rate"
           },
           "video_quality": {
-            "anyOf": [
+            "default": null,
+            "description": "画质：0 表示按码率自动，或 Least/Low/Medium/High/Best。",
+            "title": "Video Quality",
+            "oneOf": [
               {
                 "type": "integer"
               },
@@ -2359,10 +3592,7 @@
                 ],
                 "type": "string"
               }
-            ],
-            "default": null,
-            "description": "画质：0 表示按码率自动，或 Least/Low/Medium/High/Best。",
-            "title": "Video Quality"
+            ]
           },
           "export_video": {
             "type": "boolean",
@@ -2414,15 +3644,13 @@
             "title": "Select All Frames"
           },
           "mark_in": {
-            "minimum": 0,
             "type": "integer",
-            "description": "渲染入点（帧）。",
+            "description": "渲染入点（帧）。 [min=0]",
             "title": "Mark In"
           },
           "mark_out": {
-            "minimum": 0,
             "type": "integer",
-            "description": "渲染出点（帧）。",
+            "description": "渲染出点（帧）。 [min=0]",
             "title": "Mark Out"
           },
           "use_unique_filenames": {
@@ -2473,7 +3701,7 @@
     {
       "name": "qing_deliver_setup_job",
       "title": "配置并添加渲染任务",
-      "layer": "Deliver 交付",
+      "layer": "DCTL 与交付（Tier 3）",
       "summary": "按规格加载渲染预设、设置输出目录与文件名、可选设置渲染区间与字幕导出，然后 AddRenderJob 把任务加进交付队列。只入队，不自动开始渲染。",
       "side_effects": "【副作用】改写当前工程的渲染设置并新增队列任务（不改动时间线内容）。\n【触发时机】交付前批量出片：一条时间线多版本、或多条时间线各出一个母版时。",
       "annotations": {
@@ -2596,7 +3824,7 @@
     {
       "name": "qing_deliver_start",
       "title": "开始渲染",
-      "layer": "Deliver 交付",
+      "layer": "DCTL 与交付（Tier 3）",
       "summary": "启动交付队列里的渲染任务（不传 job_ids 则渲染全部）。默认不等待完成，立刻返回起始状态；随后用 qing_deliver_queue_status 轮询进度。",
       "side_effects": "【副作用】触发真实渲染：写盘、占用 GPU/CPU，可能持续很久。\n【触发时机】队列确认无误后，用户明确要求开始出片时。",
       "annotations": {
@@ -2617,9 +3845,7 @@
           },
           "wait_seconds": {
             "default": 0,
-            "description": "启动后最多等待多少秒再回报进度（0 = 立即返回）。",
-            "maximum": 600,
-            "minimum": 0,
+            "description": "启动后最多等待多少秒再回报进度（0 = 立即返回）。 [min=0, max=600]",
             "title": "Wait Seconds",
             "type": "integer"
           },
@@ -2637,7 +3863,7 @@
     {
       "name": "qing_deliver_stop",
       "title": "停止渲染",
-      "layer": "Deliver 交付",
+      "layer": "DCTL 与交付（Tier 3）",
       "summary": "停止正在进行的渲染（StopRendering）。",
       "side_effects": "【副作用】中断渲染，已写出的文件可能不完整。\n【触发时机】发现预设/输出目录设错需要立即止损时。",
       "annotations": {
@@ -2653,11 +3879,11 @@
       }
     },
     {
-      "name": "qing_official_delete_lut_file",
-      "title": "删除 LUT / DCTL 文件",
-      "layer": "官方 MCP 层",
-      "summary": "从 MCP LUT 目录删除一个 LUT 或 DCTL 文件（按扩展名区分）。`path` 是文件名，如 \"warm.cube\" 或 \"cool.dctl\"。**只删 MCP LUT 目录里的文件**，不动用户的其它 LUT。",
-      "side_effects": "【副作用】删除磁盘文件（不可撤销；已挂该 LUT 的节点会失效）。\n【触发时机】清理自己生成的 LUT/DCTL、或换掉一个不再需要的变换时。",
+      "name": "qing_fusion_add_tool",
+      "title": "添加 Fusion 节点",
+      "layer": "Fusion 合成（Tier 3）",
+      "summary": "给片段的 Fusion 合成添加一个节点（TextPlus / Transform / ColorCorrector / Merge / Blur 等），可同时写入初始输入值。片段没有合成时会自动新建。注意：Fusion 界面里只有「恰好选中一个节点」时才把新节点接在其后（手册 p1304/p1307），而脚本 AddTool 新建的节点默认是**未连线**的；未连线的节点不参与输出、画面不会变。connect_to_output=true 会尝试把它接到 MediaOut，但脚本接口对连线的支持随版本而异——返回值里 connected_to_output=false 就说明没接上，需要到 Fusion 页面手动连线（或在已选中单个节点时再试）。",
+      "side_effects": "【副作用】在片段上新增 Fusion 节点并可能改写合成连线（破坏性，可用备份时间线回滚）。\n【触发时机】要加字幕条、角标、水印、简单合成或局部模糊时。\n【自动备份】执行前会 SaveProject() 并 DuplicateTimeline 生成 `[Backup_HHMMSS]_原时间线名`。",
       "annotations": {
         "read_only": false,
         "destructive": true,
@@ -2666,662 +3892,99 @@
       },
       "input_schema": {
         "properties": {
-          "path": {
-            "description": "文件名，如 \"warm.cube\" 或 \"cool.dctl\"。",
-            "title": "Path",
-            "type": "string"
-          }
-        },
-        "required": [
-          "path"
-        ],
-        "title": "qing_official_delete_lut_fileArguments",
-        "type": "object"
-      }
-    },
-    {
-      "name": "qing_official_describe_grade",
-      "title": "读调色实际内容",
-      "layer": "官方 MCP 层",
-      "summary": "返回一个 grade 里**节点实际装了什么**，让「这个 look 长什么样」可以靠读而不是靠渲染对比来回答。每个节点报告：用到的工具（挂的 LUT、OFX 插件、每一组偏离默认值的参数）、节点标签与色标、启用状态；调过色时还给出 ASC CDL 等效值；并附当前色彩管理设置。\n\n**这是脚本 API 结构上拿不到的东西**：脚本只能读到「节点里有 HSL Qualifier」，读不到「Blur 半径被改成了 12.5」。`source` 选片段级 / 时间线级 / 照片页；`timecode`+`track` 可以指向别的片段。",
-      "side_effects": "【副作用】只读；会起一个官方 MCP 子进程再关闭。\n【触发时机】接手别人的调色、要复刻某个 look、或想确认「到底改了哪些参数」时。",
-      "annotations": {
-        "read_only": true,
-        "destructive": false,
-        "idempotent": true,
-        "open_world": false
-      },
-      "input_schema": {
-        "properties": {
-          "source": {
-            "default": "timeline_item",
-            "description": "描述哪一层节点图（默认播放头所在片段）。",
-            "enum": [
-              "timeline_item",
-              "timeline",
-              "photo"
-            ],
-            "title": "Source",
+          "tool_type": {
+            "description": "Fusion 节点类型，见工具描述里的白名单。",
+            "title": "Tool Type",
             "type": "string"
           },
-          "layer": {
-            "maximum": 99,
-            "minimum": 1,
-            "type": "integer",
-            "description": "节点堆叠层号（1 基，默认第一层）。只对 timeline_item / photo 有效。",
-            "title": "Layer"
-          },
-          "timecode": {
-            "type": "string",
-            "description": "时间线时间码 HH:MM:SS:FF，用来指向别的片段；留空取播放头所在片段。",
-            "title": "Timecode"
-          },
-          "track": {
-            "maximum": 99,
-            "minimum": 1,
-            "type": "integer",
-            "description": "视频轨道号（1 基，从下往上数，V1 在最下）。默认最上层轨道。",
-            "title": "Track"
-          }
-        },
-        "title": "qing_official_describe_gradeArguments",
-        "type": "object"
-      }
-    },
-    {
-      "name": "qing_official_generate_lut",
-      "title": "按函数生成 .cube",
-      "layer": "官方 MCP 层",
-      "summary": "用一个 Python 变换函数在立方体格点上逐点求值，生成 .cube 3D LUT，写到 MCP LUT 目录。`transform` 是**函数体**：接收 r/g/b（[0,1] 浮点，编码取决于节点所在位置），必须返回 (r, g, b)。返回里会列出当前生效的色彩管理设置，便于判断该在哪编码下计算。\n\n典型用法：`r*0.9, g*0.95, b*1.05` 做轻微色偏；或 `r**0.9` 提亮中间调。",
-      "side_effects": "【副作用】在 MCP LUT 目录生成一个 .cube 文件（覆盖同名文件）。\n【触发时机】需要一个精确的数学变换（色偏、Gamma、通道混合），而现成 LUT 都不合适时。",
-      "annotations": {
-        "read_only": false,
-        "destructive": false,
-        "idempotent": false,
-        "open_world": false
-      },
-      "input_schema": {
-        "properties": {
-          "path": {
-            "description": ".cube 文件名，如 \"warm.cube\"。",
-            "title": "Path",
-            "type": "string"
-          },
-          "size": {
-            "description": "每轴格点数（17 / 33 / 65 最常见）。",
-            "maximum": 129,
-            "minimum": 2,
-            "title": "Size",
-            "type": "integer"
-          },
-          "transform": {
-            "description": "Python 函数体：接收 r, g, b，返回 (r, g, b)。",
-            "title": "Transform",
-            "type": "string"
-          }
-        },
-        "required": [
-          "path",
-          "size",
-          "transform"
-        ],
-        "title": "qing_official_generate_lutArguments",
-        "type": "object"
-      }
-    },
-    {
-      "name": "qing_official_get_image",
-      "title": "渲染单帧画面",
-      "layer": "官方 MCP 层",
-      "summary": "渲染一帧画面并返回图像 + 基本 grade 与色彩科学信息。**画面已完整调色与色彩管理，但不含显示 LUT**。超过 `max_dimension` 会自动缩小（默认 1024，上限 4096）。\n\n比本插件的 `qing_color_grab_frame` 强的地方：① 可以指定任意 `timecode` / `frame_offset`，**不移动播放头**；② `source` 可选整条时间线合成 / 单个片段 / 媒体池素材 / 照片页；③ 支持 `roi_*` **局部放大**——区域按 `max_dimension` 渲染，裁切真的换来细节，适合检查高光、噪点、边缘这类小范围问题。",
-      "side_effects": "【副作用】只读；会起一个官方 MCP 子进程、渲染一帧并写一个图片文件到临时目录。\n【触发时机】要看某一帧的确切画面、或需要局部放大看细节时。",
-      "annotations": {
-        "read_only": true,
-        "destructive": false,
-        "idempotent": true,
-        "open_world": false
-      },
-      "input_schema": {
-        "properties": {
-          "source": {
-            "default": "timeline",
-            "description": "渲染什么（默认整条时间线合成）。",
-            "enum": [
-              "timeline",
-              "timeline_item",
-              "media_pool_clip",
-              "photo"
-            ],
-            "title": "Source",
-            "type": "string"
-          },
-          "timecode": {
-            "type": "string",
-            "description": "时间线时间码 HH:MM:SS:FF；留空取播放头位置。只对 source=timeline 有效。",
-            "title": "Timecode"
-          },
-          "frame_offset": {
-            "minimum": 0,
-            "type": "integer",
-            "description": "相对源起点的 0 基帧偏移（source=timeline 时是 timecode 的替代）。",
-            "title": "Frame Offset"
-          },
-          "clip_name": {
-            "type": "string",
-            "description": "只对 source=media_pool_clip 有效：素材名。",
-            "title": "Clip Name"
-          },
-          "max_dimension": {
-            "default": 1024,
-            "description": "长边像素上限（默认 1024，上限 4096）。",
-            "maximum": 4096,
-            "minimum": 64,
-            "title": "Max Dimension",
-            "type": "integer"
-          },
-          "roi_x": {
-            "maximum": 1.0,
-            "minimum": 0.0,
-            "type": "number",
-            "description": "区域左边界（占画面宽度的比例，默认 0）。",
-            "title": "Roi X"
-          },
-          "roi_y": {
-            "maximum": 1.0,
-            "minimum": 0.0,
-            "type": "number",
-            "description": "区域上边界（占画面高度的比例，默认 0）。",
-            "title": "Roi Y"
-          },
-          "roi_width": {
-            "exclusiveMinimum": 0.0,
-            "maximum": 1.0,
-            "type": "number",
-            "description": "区域宽度（占画面宽度的比例，默认 1 = 全宽）。",
-            "title": "Roi Width"
-          },
-          "roi_height": {
-            "exclusiveMinimum": 0.0,
-            "maximum": 1.0,
-            "type": "number",
-            "description": "区域高度（占画面高度的比例，默认 1 = 全高）。",
-            "title": "Roi Height"
-          },
-          "out_dir": {
-            "type": "string",
-            "description": "图片保存目录；留空用插件临时目录。",
-            "title": "Out Dir"
-          },
-          "tag": {
-            "default": "official_frame",
-            "description": "文件名标签，便于区分多张图（如 \"before_lut\"）。",
-            "title": "Tag",
-            "type": "string"
-          }
-        },
-        "title": "qing_official_get_imageArguments",
-        "type": "object"
-      }
-    },
-    {
-      "name": "qing_official_get_thumbnails",
-      "title": "渲染缩略图网格",
-      "layer": "官方 MCP 层",
-      "summary": "把一个源的 N 帧排成**一张网格图**返回。每格有标注（时间码或片段内帧偏移），想看某一格的全尺寸再调 `qing_official_get_image`。问「这个片段/这条时间线整体什么样」用这个；问「这一帧长什么样」用 `qing_official_get_image`。\n\n`count` 默认 12（1–48）。网格整体受 `max_dimension` 限制，格数越多每格越小。`start`/`end` 可用帧偏移或时间码（source=timeline 时）限定区间，中间帧均匀分布。",
-      "side_effects": "【副作用】只读；会起一个官方 MCP 子进程、渲染 N 帧并写一张网格图到临时目录。\n【触发时机】要快速扫一遍整条时间线/一个片段的调性，而不是盯某一帧时。",
-      "annotations": {
-        "read_only": true,
-        "destructive": false,
-        "idempotent": true,
-        "open_world": false
-      },
-      "input_schema": {
-        "properties": {
-          "source": {
-            "default": "timeline",
-            "description": "采样什么（默认整条时间线合成）。",
-            "enum": [
-              "timeline",
-              "timeline_item",
-              "media_pool_clip",
-              "photo"
-            ],
-            "title": "Source",
-            "type": "string"
-          },
-          "count": {
-            "default": 12,
-            "description": "显示多少帧（1–48，默认 12）。",
-            "maximum": 48,
-            "minimum": 1,
-            "title": "Count",
-            "type": "integer"
-          },
-          "start": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "default": null,
-            "description": "区间起点：0 基帧偏移，或时间码 \"HH:MM:SS:FF\"（source=timeline 时）。留空取源起点。",
-            "title": "Start"
-          },
-          "end": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "string"
-              }
-            ],
-            "default": null,
-            "description": "区间终点，形式同 start。留空取源终点。",
-            "title": "End"
-          },
-          "clip_name": {
-            "type": "string",
-            "description": "只对 source=media_pool_clip 有效：素材名。",
-            "title": "Clip Name"
-          },
-          "max_dimension": {
-            "default": 1568,
-            "description": "整张网格的长边像素上限（不是单格；默认 1568，上限 4096）。",
-            "maximum": 4096,
-            "minimum": 256,
-            "title": "Max Dimension",
-            "type": "integer"
-          },
-          "out_dir": {
-            "type": "string",
-            "description": "图片保存目录；留空用插件临时目录。",
-            "title": "Out Dir"
-          },
-          "tag": {
-            "default": "official_grid",
-            "description": "文件名标签。",
-            "title": "Tag",
-            "type": "string"
-          }
-        },
-        "title": "qing_official_get_thumbnailsArguments",
-        "type": "object"
-      }
-    },
-    {
-      "name": "qing_official_install_extras",
-      "title": "下载安装 Extras 包",
-      "layer": "官方 MCP 层",
-      "summary": "排队下载并安装「Extras 下载管理器」包。`names` 必须与 `qing_official_list_extras` 报告的名字**完全一致**（如 [\"AI Slate ID\"]）。安装是异步的，用 `qing_official_list_extras` 轮询状态。\n\n**下载量可能有几个 GiB**：调用前必须让用户明确同意。",
-      "side_effects": "【副作用】从网上下载并安装可选包（可能数 GiB、耗时很长），会改变 Resolve 的安装内容。\n【触发时机】用户明确要求安装某个可选包，且已知道体积与耗时之后。",
-      "annotations": {
-        "read_only": false,
-        "destructive": false,
-        "idempotent": true,
-        "open_world": true
-      },
-      "input_schema": {
-        "properties": {
-          "names": {
-            "description": "Extras 包名列表，必须与 list_extras 报告的一致。",
+          "inputs": {
             "items": {
-              "type": "string"
-            },
-            "title": "Names",
-            "type": "array"
-          }
-        },
-        "required": [
-          "names"
-        ],
-        "title": "qing_official_install_extrasArguments",
-        "type": "object"
-      }
-    },
-    {
-      "name": "qing_official_launch_resolve",
-      "title": "启动 Resolve",
-      "layer": "官方 MCP 层",
-      "summary": "启动 DaVinci Resolve 并等它就绪（官方实现超时 60 秒）。本插件的其他工具都要求 Resolve 已在运行；当 `qing_resolve_health` 报 `resolve_not_connected` 且用户希望由脚本启动时用这个。已经启动时不会有副作用。",
-      "side_effects": "【副作用】启动一个 GUI 应用（Resolve 会出现在屏幕上，加载可能要几十秒）。\n【触发时机】Resolve 没在运行，而用户要求开始干活、不想自己点图标时。",
-      "annotations": {
-        "read_only": true,
-        "destructive": false,
-        "idempotent": true,
-        "open_world": false
-      },
-      "input_schema": {
-        "properties": {},
-        "title": "qing_official_launch_resolveArguments",
-        "type": "object"
-      }
-    },
-    {
-      "name": "qing_official_list_extras",
-      "title": "列出 Extras 包",
-      "layer": "官方 MCP 层",
-      "summary": "列出当前 Resolve 版本可用的「Extras 下载管理器」包及其安装状态。这些是可选包（多数是 AI 模型），某些脚本 API 调用需要它们才能工作。**装之前先问用户**：下载量可能有好几个 GiB。",
-      "side_effects": "【副作用】只读；会起一个官方 MCP 子进程再关闭。\n【触发时机】某个脚本 API 报缺少模型、或想看看有哪些可选能力时。",
-      "annotations": {
-        "read_only": true,
-        "destructive": false,
-        "idempotent": true,
-        "open_world": false
-      },
-      "input_schema": {
-        "properties": {},
-        "title": "qing_official_list_extrasArguments",
-        "type": "object"
-      }
-    },
-    {
-      "name": "qing_official_list_luts",
-      "title": "列出 LUT / DCTL",
-      "layer": "官方 MCP 层",
-      "summary": "递归列出全局 LUTs 目录里的 LUT 与 DCTL 文件。`kind` 过滤：`lut`（.3dl/.cube/.dat/.lut/.olut）、`dctl`（.dctl）、`all`（两者）。想给片段挂某个 LUT 但不确定确切文件名/相对路径时先列一下。",
-      "side_effects": "【副作用】只读；会起一个官方 MCP 子进程再关闭。\n【触发时机】挂 LUT 前确认文件名、或排查「明明装了 LUT 却找不到」时。",
-      "annotations": {
-        "read_only": true,
-        "destructive": false,
-        "idempotent": true,
-        "open_world": false
-      },
-      "input_schema": {
-        "properties": {
-          "kind": {
-            "default": "all",
-            "description": "列出哪类文件（默认 all）。",
-            "enum": [
-              "all",
-              "dctl",
-              "lut"
-            ],
-            "title": "Kind",
-            "type": "string"
-          }
-        },
-        "title": "qing_official_list_lutsArguments",
-        "type": "object"
-      }
-    },
-    {
-      "name": "qing_official_read_dctl",
-      "title": "读 DCTL 源码",
-      "layer": "官方 MCP 层",
-      "summary": "返回全局 LUTs 目录里某个 .dctl 文件的源码。`path` 是**相对 LUTs 目录**的路径，如 \"MCP/cool.dctl\"（先用 `qing_official_list_luts(kind=\"dctl\")` 拿到确切名字）。",
-      "side_effects": "【副作用】只读；会起一个官方 MCP 子进程再关闭。\n【触发时机】要改一个已有 DCTL、或想参考它的写法时。",
-      "annotations": {
-        "read_only": true,
-        "destructive": false,
-        "idempotent": true,
-        "open_world": false
-      },
-      "input_schema": {
-        "properties": {
-          "path": {
-            "description": "相对全局 LUTs 目录的路径，如 \"MCP/cool.dctl\"。",
-            "title": "Path",
-            "type": "string"
-          }
-        },
-        "required": [
-          "path"
-        ],
-        "title": "qing_official_read_dctlArguments",
-        "type": "object"
-      }
-    },
-    {
-      "name": "qing_official_run_script",
-      "title": "运行沙箱脚本",
-      "layer": "官方 MCP 层",
-      "summary": "在**沙箱化** Python 3.14 里执行一段脚本，`resolve` 与 `project` 已预注入，用 `result = {...}` 返回结构化数据，`print()` 的内容走 `output` 字段。沙箱屏蔽文件系统、网络与子进程（`os`/`sys`/`pathlib`/`shutil` 不可用），所以它**不能**用来读写本地文件——那类需求走本插件自己的工具。\n\n用途：脚本 API 里有、而本插件还没封装成工具的操作；或一次性批量计算。写脚本前先用 `qing_official_search_api` 确认签名。\n\n**注意**：官方标注这是破坏性工具（脚本能改工程），而它绕过本插件的检查点护栏——需要备份时先自己调 `qing_color_copy_grade` 之外的时间线复制，或让用户确认。",
-      "side_effects": "【副作用】执行任意 Resolve 操作（沙箱内，无文件/网络/子进程权限）；可能修改工程且**不建检查点**。\n【触发时机】脚本 API 有明确能力、但本插件尚未提供对应工具时。优先用现成工具。",
-      "annotations": {
-        "read_only": false,
-        "destructive": true,
-        "idempotent": false,
-        "open_world": false
-      },
-      "input_schema": {
-        "properties": {
-          "script": {
-            "description": "要执行的 Python 脚本。用 result 变量返回结构化数据。",
-            "title": "Script",
-            "type": "string"
-          },
-          "timeout": {
-            "maximum": 60,
-            "minimum": 1,
-            "type": "integer",
-            "description": "超时秒数（默认 10，上限 60）。",
-            "title": "Timeout"
-          }
-        },
-        "required": [
-          "script"
-        ],
-        "title": "qing_official_run_scriptArguments",
-        "type": "object"
-      }
-    },
-    {
-      "name": "qing_official_run_script_unsafe",
-      "title": "运行脚本（完全系统权限）",
-      "layer": "官方 MCP 层",
-      "summary": "在**不受限**的 Python 3.14 里执行脚本，除 Resolve API 外还能访问文件系统、网络与子进程。只有当 `qing_official_run_script` 确实做不到时才用（例如需要写本地文件、调用外部程序、或访问网络）。\n\n**这是本插件风险最高的工具**：它能改工程、也能动磁盘上的任意文件，而且绕过本插件的检查点与 Pre-flight 护栏。调用前必须让用户明确知情并同意。",
-      "side_effects": "【副作用】执行任意 Python：可读写任意文件、访问网络、起子进程、改工程，且**不建检查点**。\n【触发时机】沙箱版确实做不到（需要文件系统/网络/子进程），且用户已明确同意承担风险时。",
-      "annotations": {
-        "read_only": false,
-        "destructive": true,
-        "idempotent": false,
-        "open_world": true
-      },
-      "input_schema": {
-        "properties": {
-          "script": {
-            "description": "要执行的 Python 脚本。用 result 变量返回结构化数据。",
-            "title": "Script",
-            "type": "string"
-          },
-          "timeout": {
-            "maximum": 60,
-            "minimum": 1,
-            "type": "integer",
-            "description": "超时秒数（默认 10，上限 60）。",
-            "title": "Timeout"
-          }
-        },
-        "required": [
-          "script"
-        ],
-        "title": "qing_official_run_script_unsafeArguments",
-        "type": "object"
-      }
-    },
-    {
-      "name": "qing_official_scripting_api",
-      "title": "取脚本 API 存根",
-      "layer": "官方 MCP 层",
-      "summary": "返回最新脚本 API 的 Python 存根（.pyi）。`api` 选三套之一：`DaVinciResolveScript.pyi`（主 API，163 KiB）、`fusion_api.pyi`、`ui_api.pyi`。**省钱三招**：`outline=true` 只要顶层定义清单（类名+一句话说明）；`types=[\"Timeline\",\"TimelineItem\"]` 只要这几个定义；`as_file=true` 写到磁盘只回路径，配合本地 grep 读，不吃上下文。写 `qing_official_run_script` 前想确认签名时用这个或 `qing_official_search_api`。",
-      "side_effects": "【副作用】只读；会起一个官方 MCP 子进程再关闭。as_file=true 时在磁盘写一个 .pyi 文件。\n【触发时机】要确认某个 API 的精确签名/参数默认值，或本地存根与运行版本可能不一致时。",
-      "annotations": {
-        "read_only": true,
-        "destructive": false,
-        "idempotent": false,
-        "open_world": false
-      },
-      "input_schema": {
-        "properties": {
-          "api": {
-            "default": "DaVinciResolveScript.pyi",
-            "description": "取哪一套存根（默认主 API）。",
-            "enum": [
-              "DaVinciResolveScript.pyi",
-              "fusion_api.pyi",
-              "ui_api.pyi"
-            ],
-            "title": "Api",
-            "type": "string"
-          },
-          "types": {
-            "items": {
-              "type": "string"
+              "description": "要写入的 Fusion 输入。",
+              "properties": {
+                "name": {
+                  "description": "输入名（如 StyledText / Size / Center）。",
+                  "title": "Name",
+                  "type": "string"
+                },
+                "value": {
+                  "description": "输入值。文本用字符串；数值用数字；Center 这类点坐标用 {\"1\": x, \"2\": y}。",
+                  "title": "Value",
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "object"
+                    }
+                  ]
+                },
+                "time": {
+                  "type": "integer",
+                  "description": "给关键帧时的时间（帧）；留空表示静态值。",
+                  "title": "Time"
+                }
+              },
+              "required": [
+                "name",
+                "value"
+              ],
+              "title": "FusionInputSpec",
+              "type": "object"
             },
             "type": "array",
-            "description": "只返回这些顶层定义（类 / TypedDict / 别名 / 函数），如 [\"Timeline\"]。留空返回全部。",
-            "title": "Types"
+            "description": "要同时写入的输入值，如 StyledText / Size / Center。",
+            "title": "Inputs"
           },
-          "outline": {
-            "default": false,
-            "description": "只要顶层定义清单与说明，不要存根正文（便宜得多）。",
-            "title": "Outline",
-            "type": "boolean"
+          "item_index": {
+            "type": "integer",
+            "description": "片段序号（0 基）；留空取播放头所在片段。",
+            "title": "Item Index"
           },
-          "as_file": {
-            "default": false,
-            "description": "写到磁盘只返回路径（配合本地 grep，最省上下文）。",
-            "title": "As File",
-            "type": "boolean"
-          }
-        },
-        "title": "qing_official_scripting_apiArguments",
-        "type": "object"
-      }
-    },
-    {
-      "name": "qing_official_scripting_docs",
-      "title": "取开发者文档",
-      "layer": "官方 MCP 层",
-      "summary": "返回 Resolve 开发者文档全文或某一节。`document` 选四份之一：`README.md`（37 KiB，脚本 API 指南：数据结构、设置字典、枚举取值）、`DCTLReadme.txt`（DCTL 语法与内置函数）、`FusionTools.md`、`FusionToolReference.md`。`section` 留默认 `\"TOC\"` 只回目录；给空字符串回全文；给其它值按 Markdown 标题匹配。存根装不下的细节（设置字典的键、枚举取值）都在这里。",
-      "side_effects": "【副作用】只读；会起一个官方 MCP 子进程再关闭。as_file=true 时在磁盘写文件。\n【触发时机】需要设置字典的键名、枚举取值、DCTL 语法这类存根里没有的细节时。",
-      "annotations": {
-        "read_only": true,
-        "destructive": false,
-        "idempotent": true,
-        "open_world": false
-      },
-      "input_schema": {
-        "properties": {
-          "document": {
-            "default": "README.md",
-            "description": "取哪份文档（默认 README.md）。",
-            "enum": [
-              "README.md",
-              "DCTLReadme.txt",
-              "FusionTools.md",
-              "FusionToolReference.md"
-            ],
-            "title": "Document",
-            "type": "string"
+          "comp_index": {
+            "type": "integer",
+            "description": "合成序号（1 基）；留空用第一个。",
+            "title": "Comp Index"
           },
-          "section": {
-            "default": "TOC",
-            "description": "要返回的章节；\"TOC\" 只回目录，空字符串回全文，其它值按 Markdown 标题匹配。",
-            "title": "Section",
-            "type": "string"
-          },
-          "as_file": {
-            "default": false,
-            "description": "写到磁盘只返回路径（最省上下文）。",
-            "title": "As File",
-            "type": "boolean"
-          }
-        },
-        "title": "qing_official_scripting_docsArguments",
-        "type": "object"
-      }
-    },
-    {
-      "name": "qing_official_search_api",
-      "title": "搜脚本 API",
-      "layer": "官方 MCP 层",
-      "summary": "在脚本 API 存根里按正则搜索，返回匹配的类型、函数、常量与字典字段及其说明。比 `qing_official_scripting_api` 取整份存根便宜得多——**想查一个名字就用这个**。`pattern` 是大小写不敏感的 Python 正则，例如 `marker`、`(Get|Set)Setting`、`GetNodeGraph`。",
-      "side_effects": "【副作用】只读；会起一个官方 MCP 子进程再关闭。\n【触发时机】想知道某个 API 存不存在、叫什么、参数是什么时——先搜，别整份拉。",
-      "annotations": {
-        "read_only": true,
-        "destructive": false,
-        "idempotent": true,
-        "open_world": false
-      },
-      "input_schema": {
-        "properties": {
-          "pattern": {
-            "description": "大小写不敏感的 Python 正则，如 \"marker\" 或 \"(Get|Set)Setting\"。",
-            "title": "Pattern",
-            "type": "string"
-          },
-          "api": {
-            "enum": [
-              "DaVinciResolveScript.pyi",
-              "fusion_api.pyi",
-              "ui_api.pyi"
-            ],
-            "type": "string",
-            "description": "只在这一套存根里搜；留空搜全部三套。",
-            "title": "Api"
-          }
-        },
-        "required": [
-          "pattern"
-        ],
-        "title": "qing_official_search_apiArguments",
-        "type": "object"
-      }
-    },
-    {
-      "name": "qing_official_status",
-      "title": "官方 MCP 状态",
-      "layer": "官方 MCP 层",
-      "summary": "检查 Resolve 是否在运行且可被官方 MCP 访问，返回版本号。比 `qing_resolve_health` 轻：只问官方 MCP 一句，不加载脚本 API、不查工程。诊断「插件连不上但 Resolve 明明开着」时，两个都跑一遍能快速分辨是**脚本 API 通道**坏了还是**官方 MCP 通道**坏了。",
-      "side_effects": "【副作用】只读；会起一个官方 MCP 子进程再关闭（约 0.1 秒）。\n【触发时机】需要快速确认 Resolve 存活、或对比两条通道各自的连通性时。",
-      "annotations": {
-        "read_only": true,
-        "destructive": false,
-        "idempotent": true,
-        "open_world": false
-      },
-      "input_schema": {
-        "properties": {},
-        "title": "qing_official_statusArguments",
-        "type": "object"
-      }
-    },
-    {
-      "name": "qing_official_tools",
-      "title": "列出官方 MCP 能力",
-      "layer": "官方 MCP 层",
-      "summary": "列出本机官方 Resolve MCP 提供的**全部工具**及其参数 schema（当前版本 18 个），并报告官方 MCP 是否可用。用来在调用前确认参数名、取值范围与默认值，或在官方 MCP 升级后看看多了什么。注意：本插件的 `qing_official_*` 工具是对这些官方工具的封装；若某个官方工具还没有对应封装，可以用 `qing_official_run_script` 或直接按这里返回的 schema 调官方能力。",
-      "side_effects": "【副作用】只读；会启动一个官方 MCP 子进程再关闭（约 0.1 秒）。\n【触发时机】想确认官方 MCP 可用性、查某个官方工具的确切参数、或排查封装与官方不一致时。",
-      "annotations": {
-        "read_only": true,
-        "destructive": false,
-        "idempotent": true,
-        "open_world": false
-      },
-      "input_schema": {
-        "properties": {
-          "include_schema": {
+          "connect_to_output": {
             "default": true,
-            "description": "为 true 时返回每个工具的完整 inputSchema；false 只返回名称与描述。",
-            "title": "Include Schema",
+            "description": "是否自动把新节点接到 MediaOut（简单单节点场景建议 true）。",
+            "title": "Connect To Output",
+            "type": "boolean"
+          },
+          "timeline_name": {
+            "type": "string",
+            "description": "时间线名称；留空为当前时间线。",
+            "title": "Timeline Name"
+          },
+          "allow_without_backup": {
+            "default": false,
+            "description": "备份失败时是否仍继续。",
+            "title": "Allow Without Backup",
             "type": "boolean"
           }
         },
-        "title": "qing_official_toolsArguments",
+        "required": [
+          "tool_type"
+        ],
+        "title": "qing_fusion_add_toolArguments",
         "type": "object"
       }
     },
     {
-      "name": "qing_official_whats_new",
-      "title": "Resolve 更新日志",
-      "layer": "官方 MCP 层",
-      "summary": "返回 DaVinci Resolve 的变更日志条目（新功能与行为变化），用于了解模型训练截止之后引入的能力。`since` 可以给版本号（如 \"19.0\"）或 ISO 日期（如 \"2025-01-25\"），只返回这之后的条目。",
-      "side_effects": "【副作用】只读；会起一个官方 MCP 子进程再关闭。\n【触发时机】想确认某个 API 是不是新加的、或排查「文档里有但这个版本没有」时。",
+      "name": "qing_fusion_inspect",
+      "title": "查看片段 Fusion 合成",
+      "layer": "Fusion 合成（Tier 3）",
+      "summary": "列出片段上的 Fusion 合成与其中所有节点（名称、类型、常用输入当前值）。",
+      "side_effects": "【副作用】只读。\n【触发时机】要在已有合成里改文字/位置之前，先确认节点名。",
       "annotations": {
         "read_only": true,
         "destructive": false,
@@ -3330,49 +3993,114 @@
       },
       "input_schema": {
         "properties": {
-          "since": {
-            "description": "你已知的最后一个 Resolve 版本号（如 \"19.0\"）或最后一个 ISO 日期（如 \"2025-01-25\"）。",
-            "title": "Since",
-            "type": "string"
+          "item_index": {
+            "type": "integer",
+            "description": "片段序号（0 基，视频轨道 1）；留空取播放头所在片段。",
+            "title": "Item Index"
+          },
+          "timeline_name": {
+            "type": "string",
+            "description": "时间线名称；留空为当前时间线。",
+            "title": "Timeline Name"
           }
         },
-        "required": [
-          "since"
-        ],
-        "title": "qing_official_whats_newArguments",
+        "title": "qing_fusion_inspectArguments",
         "type": "object"
       }
     },
     {
-      "name": "qing_official_write_dctl",
-      "title": "写 DCTL",
-      "layer": "官方 MCP 层",
-      "summary": "编译并写入（或覆盖）MCP LUT 目录里的 .dctl 文件。DCTL 会作为节点 LUT 生效，用 `Graph.SetLUT(nodeIndex, \"MCP/name.dctl\")` 应用；已挂该 DCTL 的节点会自动更新。**语法参考**：`qing_official_scripting_docs(document=\"DCTLReadme.txt\")`。",
-      "side_effects": "【副作用】在 MCP LUT 目录写入/覆盖一个 .dctl 文件（编译失败则报错，不写半成品）。\n【触发时机】要用代码精确定义一个色彩变换（比 .cube 更省空间、可带逻辑）时。",
+      "name": "qing_fusion_set_input",
+      "title": "修改 Fusion 节点属性",
+      "layer": "Fusion 合成（Tier 3）",
+      "summary": "修改已有 Fusion 节点的输入值（文本、坐标、数值、颜色），可批量。例如把 TextPlus 的 StyledText 改成新文案、把 Transform 的 Size 改成 1.2。",
+      "side_effects": "【副作用】覆盖节点输入值（破坏性：原值被替换，可用备份时间线回滚）。\n【触发时机】改字幕文案、微调位置缩放、批量统一角标透明度时。\n【自动备份】执行前会 SaveProject() 并 DuplicateTimeline 生成 `[Backup_HHMMSS]_原时间线名`。",
       "annotations": {
         "read_only": false,
-        "destructive": false,
+        "destructive": true,
         "idempotent": false,
         "open_world": false
       },
       "input_schema": {
         "properties": {
-          "path": {
-            "description": "文件名，如 \"cool.dctl\"。",
-            "title": "Path",
+          "tool_name": {
+            "description": "节点名，如 'TextPlus1'（可用 qing_fusion_inspect 查）。",
+            "title": "Tool Name",
             "type": "string"
           },
-          "content": {
-            "description": "DCTL 源码。",
-            "title": "Content",
-            "type": "string"
+          "inputs": {
+            "description": "要写入的输入列表。",
+            "items": {
+              "description": "要写入的 Fusion 输入。",
+              "properties": {
+                "name": {
+                  "description": "输入名（如 StyledText / Size / Center）。",
+                  "title": "Name",
+                  "type": "string"
+                },
+                "value": {
+                  "description": "输入值。文本用字符串；数值用数字；Center 这类点坐标用 {\"1\": x, \"2\": y}。",
+                  "title": "Value",
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "boolean"
+                    },
+                    {
+                      "type": "object"
+                    }
+                  ]
+                },
+                "time": {
+                  "type": "integer",
+                  "description": "给关键帧时的时间（帧）；留空表示静态值。",
+                  "title": "Time"
+                }
+              },
+              "required": [
+                "name",
+                "value"
+              ],
+              "title": "FusionInputSpec",
+              "type": "object"
+            },
+            "title": "Inputs",
+            "type": "array"
+          },
+          "item_index": {
+            "type": "integer",
+            "description": "片段序号（0 基）；留空取播放头所在片段。",
+            "title": "Item Index"
+          },
+          "comp_index": {
+            "type": "integer",
+            "description": "合成序号（1 基）；留空用第一个。",
+            "title": "Comp Index"
+          },
+          "timeline_name": {
+            "type": "string",
+            "description": "时间线名称；留空为当前时间线。",
+            "title": "Timeline Name"
+          },
+          "allow_without_backup": {
+            "default": false,
+            "description": "备份失败时是否仍继续。",
+            "title": "Allow Without Backup",
+            "type": "boolean"
           }
         },
         "required": [
-          "path",
-          "content"
+          "tool_name",
+          "inputs"
         ],
-        "title": "qing_official_write_dctlArguments",
+        "title": "qing_fusion_set_inputArguments",
         "type": "object"
       }
     }

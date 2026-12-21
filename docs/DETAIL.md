@@ -1,29 +1,20 @@
 ![DSH 通过 MCP 桥接驱动 DaVinci Resolve 的剪辑、调色与交付](preview.svg)
 
-# 快乐青青
+# 快乐青青（v2.0.0）
 
-**让青青住进你的dsh** —— 把 DeepSeek Harness 与 DaVinci Resolve Studio（v19 / v20 / v21+）连成一条自然语言驱动的剪辑、调色、合成与交付流水线。
+**让青青住进你的 dsh** —— 三模架构（官方 Resolve MCP + CLI-Anything + 原生脚本 API）连接 DeepSeek Harness 与 DaVinci Resolve Studio（v19 / v20 / v21.2+），兼容 DSH `0.2.1-rc.2` 至 `0.3.0-rc.4`。
 
 ## 这个插件做什么
 
-它是一个 **Cordis 插件壳 + 本地 Python 运行时**：DSH 加载 `dist/index.js`，插件从 stdio 拉起
-`lib/resolve_bridge.py --serve` 常驻进程，把 **62 个 `qing_*` 工具**注册成模型可直接调用的能力，
-覆盖七大模块：
+它是一个 **Cordis 插件壳 + 本地 Python 运行时 + CLI-Anything harness**：DSH 加载 `dist/index.js`，插件通过 stdio 拉起 `lib/resolve_bridge.py --serve` 常驻进程，注册 **71 个 `qing_*` 工具**，并在支持视觉输入的模型上原生内联 `ImageBlock` 预览图。
 
-| 模块 | 工具前缀 | 能力 |
-| --- | --- | --- |
-| 环境与工程 | `qing_resolve_*` `qing_project_*` `qing_open_page` | 跨平台定位脚本 API 与 fusionscript、Studio 版本校验、外部脚本开关推断、工程/时间线总览、切页 |
-| 媒体池与归档 | `qing_media_*` | 递归导入、按机位/日期/类型/关键词自动分箱、批量元数据、**导出元数据 CSV 取真实键名**、按标记生成子剪辑、素材检索 |
-| 时间线编辑 | `qing_timeline_*` | 新建时间线（分辨率/帧率）、追加与精准插入、片段变换与裁切批量修改、彩色标记的增读删、入出点、SRT 字幕、轨道锁定、批量删除、**AAF/XML/EDL/OTIO 导出** |
-| Color 调色 | `qing_color_*` | 节点树解析、节点**标签与颜色**寻址、`SetLUT` 挂载、节点启用/旁通、跨片段 `CopyGrades`、`.drx` PowerGrade 批量应用、导出当前帧 + 像素统计给多模态审片 |
-| Fusion 合成 | `qing_fusion_*` | 取 `FusionComp`、添加 `TextPlus`/`Transform`/`ColorCorrector` 等节点、改文本与数值，并明确回报**是否已连到 MediaOut** |
-| Deliver 交付 | `qing_deliver_*` | 格式/编码/分辨率探测、渲染预设列表与加载、输出目录与文件名、**全量 RenderSettings 直写**、防覆盖策略、`AddRenderJob`、队列状态、启动与停止 |
-| 官方 MCP 层 | `qing_official_*` | **完整继承官方 Resolve MCP 的 18 项能力**：读调色实际参数与 ASC CDL、渲染单帧（支持 ROI 局部放大）与缩略图网格、实时 API 存根检索与开发者文档、沙箱/不限权脚本执行、LUT/DCTL 读写与按函数生成 .cube、Extras 下载管理器、启动与状态 |
+| 层级 | 工具 | 数量 | 职责 |
+| --- | --- | --- | --- |
+| Tier 1 · 官方 MCP | `qing_official_*` | 19 | 完整继承官方 18 项能力：单帧渲染（含 ROI）、缩略图网格、单镜头 `describe_grade`、LUT/DCTL、API 存根搜索与脚本执行 |
+| Tier 2 · CLI-Anything | `qing_toolchain` / `qing_preview_bundle` | 2 | 白名单工具链探测、`ffprobe`/`ffmpeg` 预设转码、批量渲染投递、`preview-bundle/v1` 缓存、像素差分与配方 |
+| Tier 3 · 原生脚本 API | 环境 / 媒体池 / 时间线 / 调色 / 音频 AI / 转写 / 多机位 / 效果 / 素材 AI / 相册 / DCTL / Fusion / Deliver | 50 | 包含 9 个 Resolve 21.0–21.2 聚合工具；`qing_color_inspect_nodes` 专注于跨镜头节点结构一致性检查 |
 
-官方 MCP 层是与脚本 API **并行**的另一条通道（需要 Resolve Studio 21.1+）。
-它能提供脚本 API 结构上拿不到的东西——例如「节点里 Blur 半径被改成了 12.5」
-（脚本只能读到「节点里有 Blur」）。不可用时该层工具统一报 `official_mcp_unavailable`，
-其余 43 个工具照常工作。
+已移除冗余工具：`qing_resolve_version`、`qing_color_grab_frame`。
 
 ## 怎么开始
 
@@ -70,11 +61,11 @@
 - **脚本 API 没有限定器/窗口/跟踪接口**：`qing_color_inspect_nodes` 只能通过 `GetToolsInNode` 间接告诉你节点里有没有 HSL Qualifier / Power Window。
 - **Fusion 连线无法用脚本完成**：`AddTool` 新建的节点默认未连线，未连线不参与输出；工具会在返回值里标明 `connected_to_output`。
 - **SRT 字幕**优先走 `Timeline.ImportIntoTimeline`（v18.5+）；不支持时退化为 Fusion 文本片段（放在视频轨上，不是可编辑字幕条目），结果里会明确标出 `method`。
-- **截图不是示波器**：`qing_color_grab_frame` 返回的是 8 位显示参考图，附带的像素统计只用于方向性判断，不能当 IRE / 0–1023 读数。
+- **截图不是示波器**：`qing_official_get_image` 与 `qing_preview_bundle` 返回的 8 位显示参考图及像素统计/差分指标只用于方向性判断，不能当 IRE / 0–1023 读数。
 - **官方 MCP 层是完整继承，不是可选项**：`qing_official_*` 共 19 个工具，覆盖官方
   Resolve MCP 的全部 18 项能力（`qing_official_tools` 是能力清单）。它需要 Resolve
   Studio 21.1+ 随附的 `ResolveMCP.exe`；不可用时（版本不够、非 Studio、或正在模拟器
-  模式）该层统一报 `official_mcp_unavailable`，其余 43 个工具不受影响。
+  模式）该层统一报 `official_mcp_unavailable`，其余 52 个工具不受影响。
 - **官方层里两个脚本工具不建检查点**：`qing_official_run_script`（沙箱，屏蔽文件/网络/
   子进程）与 `qing_official_run_script_unsafe`（完全权限）都能改工程，且**绕过四重护栏**。
   调用前必须让用户明确知情；需要备份时先用带检查点的工具。
@@ -88,8 +79,10 @@
 - `dist/` 与 `src/` —— Cordis 插件壳（`src/index.ts` 注册工具、托管 Python 子进程）
 - `lib/resolve_bridge.py` —— 常驻 JSON-RPC 桥；`lib/server.py` —— 独立 MCP 服务端
 - `lib/modules/` —— 业务模块（`resolve_connector.py`、`safety_guard.py`、`media_pool_tools.py`、`timeline_tools.py`、`color_tools.py`、`fusion_deliver_tools.py`、`official_mcp.py`、`official_tools.py`、`fake_resolve.py` 等）
-- `docs/TOOLS.md` —— 62 个工具的参数表与副作用说明（由 `export_schema.py` 生成）
+- `docs/TOOLS.md` —— 71 个工具的参数表与副作用说明（由 `export_schema.py` 生成）
 - `docs/tool-schemas.json` —— 同源的 JSON Schema
+- `docs/index.json` —— DSH format-1 市场索引
+- `agent-harness/` —— CLI-Anything 伴随命令行包（`cli-anything-davinci-resolve` / `dsh-qing`）
 - `docs/manual-notes/` —— 按《DaVinci Resolve 21.1 Reference Manual》整理的知识笔记（带页码）
 - `SKILL.md` —— DSH 技能声明（触发时机与工作流）
 - `check_env.py` —— 一键自检；`export_schema.py` —— 重新生成工具文档；`tests/` —— 模拟器端到端测试

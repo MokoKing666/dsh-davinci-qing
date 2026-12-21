@@ -1,8 +1,8 @@
-# dsh-davinci-qing 工具目录（v1.0.6）
+# dsh-davinci-qing 工具目录（v2.0.0）
 
 > 让青青住进你的dsh
 
-共 **62** 个 MCP 工具。本文档由 `export_schema.py` 自动生成，请勿手工编辑；参数表与 JSON Schema 同源。
+共 **71** 个 MCP 工具。本文档由 `export_schema.py` 自动生成，请勿手工编辑；参数表与 JSON Schema 同源。
 
 图例：🔍 只读 · ⚠️ 破坏性（会改动工程内容） · 💾 自动检查点（执行前 SaveProject + 复制时间线）
 
@@ -44,15 +44,324 @@
 | `open_page` | string | 否 | 可选：自检通过后把界面切到该页面（media/cut/edit/fusion/color/fairlight/deliver）。 |
 | `reset_connection` | boolean | 否 | 为 true 时丢弃缓存的连接对象后重新握手，用于 Resolve 重启后的恢复。（默认 false） |
 
-### `qing_resolve_version` — 读取 Resolve 版本 🔍
 
-读取 DaVinci Resolve 的产品名、版本号、是否需要 Studio 授权，以及当前所在页面。
+## 官方 MCP 层（Tier 1）
 
-- 【副作用】只读，不改动工程。
-- 【触发时机】需要按版本决定能力（如 v19/v20/v21 差异）时。
+### `qing_official_delete_lut_file` — 删除 LUT / DCTL 文件 ⚠️
+
+从 MCP LUT 目录删除一个 LUT 或 DCTL 文件（按扩展名区分）。`path` 是文件名，如 "warm.cube" 或 "cool.dctl"。**只删 MCP LUT 目录里的文件**，不动用户的其它 LUT。
+
+- 【副作用】删除磁盘文件（不可撤销；已挂该 LUT 的节点会失效）。
+- 【触发时机】清理自己生成的 LUT/DCTL、或换掉一个不再需要的变换时。
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `path` | string | 是 | 文件名，如 "warm.cube" 或 "cool.dctl"。 |
+
+### `qing_official_describe_grade` — 读调色实际内容 🔍
+
+返回一个 grade 里**节点实际装了什么**，让「这个 look 长什么样」可以靠读而不是靠渲染对比来回答。每个节点报告：用到的工具（挂的 LUT、OFX 插件、每一组偏离默认值的参数）、节点标签与色标、启用状态；调过色时还给出 ASC CDL 等效值；并附当前色彩管理设置。
+
+**这是脚本 API 结构上拿不到的东西**：脚本只能读到「节点里有 HSL Qualifier」，读不到「Blur 半径被改成了 12.5」。`source` 选片段级 / 时间线级 / 照片页；`timecode`+`track` 可以指向别的片段。
+
+- 【副作用】只读；会起一个官方 MCP 子进程再关闭。
+- 【触发时机】接手别人的调色、要复刻某个 look、或想确认「到底改了哪些参数」时。
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `source` | enum | 否 | 描述哪一层节点图（默认播放头所在片段）。（默认 'timeline_item'） |
+| `layer` | integer | 否 | 节点堆叠层号（1 基，默认第一层）。只对 timeline_item / photo 有效。 |
+| `timecode` | string | 否 | 时间线时间码 HH:MM:SS:FF，用来指向别的片段；留空取播放头所在片段。 |
+| `track` | integer | 否 | 视频轨道号（1 基，从下往上数，V1 在最下）。默认最上层轨道。 |
+
+### `qing_official_generate_lut` — 按函数生成 .cube
+
+用一个 Python 变换函数在立方体格点上逐点求值，生成 .cube 3D LUT，写到 MCP LUT 目录。`transform` 是**函数体**：接收 r/g/b（[0,1] 浮点，编码取决于节点所在位置），必须返回 (r, g, b)。返回里会列出当前生效的色彩管理设置，便于判断该在哪编码下计算。
+
+典型用法：`r*0.9, g*0.95, b*1.05` 做轻微色偏；或 `r**0.9` 提亮中间调。
+
+- 【副作用】在 MCP LUT 目录生成一个 .cube 文件（覆盖同名文件）。
+- 【触发时机】需要一个精确的数学变换（色偏、Gamma、通道混合），而现成 LUT 都不合适时。
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `path` | string | 是 | .cube 文件名，如 "warm.cube"。 |
+| `size` | integer | 是 | 每轴格点数（17 / 33 / 65 最常见）。 |
+| `transform` | string | 是 | Python 函数体：接收 r, g, b，返回 (r, g, b)。 |
+
+### `qing_official_get_image` — 渲染单帧画面 🔍
+
+渲染一帧画面并返回图像 + 基本 grade 与色彩科学信息。**画面已完整调色与色彩管理，但不含显示 LUT**。超过 `max_dimension` 会自动缩小（默认 1024，上限 4096）。
+
+优先替代旧单帧截图路径：① 可以指定任意 `timecode` / `frame_offset`，**不移动播放头**；② `source` 可选整条时间线合成 / 单个片段 / 媒体池素材 / 照片页；③ 支持 `roi_*` **局部放大**——区域按 `max_dimension` 渲染，裁切真的换来细节，适合检查高光、噪点、边缘这类小范围问题。若需要前后对比 diff 或落盘缓存预览包，请用 `qing_preview_bundle`。
+
+- 【副作用】只读；会起一个官方 MCP 子进程、渲染一帧并写一个图片文件到临时目录。
+- 【触发时机】要看某一帧的确切画面、或需要局部放大看细节时。
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `source` | enum | 否 | 渲染什么（默认整条时间线合成）。（默认 'timeline'） |
+| `timecode` | string | 否 | 时间线时间码 HH:MM:SS:FF；留空取播放头位置。只对 source=timeline 有效。 |
+| `frame_offset` | integer | 否 | 相对源起点的 0 基帧偏移（source=timeline 时是 timecode 的替代）。 |
+| `clip_name` | string | 否 | 只对 source=media_pool_clip 有效：素材名。 |
+| `max_dimension` | integer | 否 | 长边像素上限（默认 1024，上限 4096）。（默认 1024） |
+| `roi_x` | number | 否 | 区域左边界（占画面宽度的比例，默认 0）。 |
+| `roi_y` | number | 否 | 区域上边界（占画面高度的比例，默认 0）。 |
+| `roi_width` | number | 否 | 区域宽度（占画面宽度的比例，默认 1 = 全宽）。 |
+| `roi_height` | number | 否 | 区域高度（占画面高度的比例，默认 1 = 全高）。 |
+| `out_dir` | string | 否 | 图片保存目录；留空用插件临时目录。 |
+| `tag` | string | 否 | 文件名标签，便于区分多张图（如 "before_lut"）。（默认 'official_frame'） |
+
+### `qing_official_get_thumbnails` — 渲染缩略图网格 🔍
+
+把一个源的 N 帧排成**一张网格图**返回。每格有标注（时间码或片段内帧偏移），想看某一格的全尺寸再调 `qing_official_get_image`。问「这个片段/这条时间线整体什么样」用这个；问「这一帧长什么样」用 `qing_official_get_image`。
+
+`count` 默认 12（1–48）。网格整体受 `max_dimension` 限制，格数越多每格越小。`start`/`end` 可用帧偏移或时间码（source=timeline 时）限定区间，中间帧均匀分布。
+
+- 【副作用】只读；会起一个官方 MCP 子进程、渲染 N 帧并写一张网格图到临时目录。
+- 【触发时机】要快速扫一遍整条时间线/一个片段的调性，而不是盯某一帧时。
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `source` | enum | 否 | 采样什么（默认整条时间线合成）。（默认 'timeline'） |
+| `count` | integer | 否 | 显示多少帧（1–48，默认 12）。（默认 12） |
+| `start` | integer | 否 | 区间起点：0 基帧偏移，或时间码 "HH:MM:SS:FF"（source=timeline 时）。留空取源起点。 |
+| `end` | integer | 否 | 区间终点，形式同 start。留空取源终点。 |
+| `clip_name` | string | 否 | 只对 source=media_pool_clip 有效：素材名。 |
+| `max_dimension` | integer | 否 | 整张网格的长边像素上限（不是单格；默认 1568，上限 4096）。（默认 1568） |
+| `out_dir` | string | 否 | 图片保存目录；留空用插件临时目录。 |
+| `tag` | string | 否 | 文件名标签。（默认 'official_grid'） |
+
+### `qing_official_install_extras` — 下载安装 Extras 包
+
+排队下载并安装「Extras 下载管理器」包。`names` 必须与 `qing_official_list_extras` 报告的名字**完全一致**（如 ["AI Slate ID"]）。安装是异步的，用 `qing_official_list_extras` 轮询状态。
+
+**下载量可能有几个 GiB**：调用前必须让用户明确同意。
+
+- 【副作用】从网上下载并安装可选包（可能数 GiB、耗时很长），会改变 Resolve 的安装内容。
+- 【触发时机】用户明确要求安装某个可选包，且已知道体积与耗时之后。
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `names` | string[] | 是 | Extras 包名列表，必须与 list_extras 报告的一致。 |
+
+### `qing_official_launch_resolve` — 启动 Resolve 🔍
+
+启动 DaVinci Resolve 并等它就绪（官方实现超时 60 秒）。本插件的其他工具都要求 Resolve 已在运行；当 `qing_resolve_health` 报 `resolve_not_connected` 且用户希望由脚本启动时用这个。已经启动时不会有副作用。
+
+- 【副作用】启动一个 GUI 应用（Resolve 会出现在屏幕上，加载可能要几十秒）。
+- 【触发时机】Resolve 没在运行，而用户要求开始干活、不想自己点图标时。
+
+### `qing_official_list_extras` — 列出 Extras 包 🔍
+
+列出当前 Resolve 版本可用的「Extras 下载管理器」包及其安装状态。这些是可选包（多数是 AI 模型），某些脚本 API 调用需要它们才能工作。**装之前先问用户**：下载量可能有好几个 GiB。
+
+- 【副作用】只读；会起一个官方 MCP 子进程再关闭。
+- 【触发时机】某个脚本 API 报缺少模型、或想看看有哪些可选能力时。
+
+### `qing_official_list_luts` — 列出 LUT / DCTL 🔍
+
+递归列出全局 LUTs 目录里的 LUT 与 DCTL 文件。`kind` 过滤：`lut`（.3dl/.cube/.dat/.lut/.olut）、`dctl`（.dctl）、`all`（两者）。想给片段挂某个 LUT 但不确定确切文件名/相对路径时先列一下。
+
+- 【副作用】只读；会起一个官方 MCP 子进程再关闭。
+- 【触发时机】挂 LUT 前确认文件名、或排查「明明装了 LUT 却找不到」时。
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `kind` | enum | 否 | 列出哪类文件（默认 all）。（默认 'all'） |
+
+### `qing_official_read_dctl` — 读 DCTL 源码 🔍
+
+返回全局 LUTs 目录里某个 .dctl 文件的源码。`path` 是**相对 LUTs 目录**的路径，如 "MCP/cool.dctl"（先用 `qing_official_list_luts(kind="dctl")` 拿到确切名字）。
+
+- 【副作用】只读；会起一个官方 MCP 子进程再关闭。
+- 【触发时机】要改一个已有 DCTL、或想参考它的写法时。
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `path` | string | 是 | 相对全局 LUTs 目录的路径，如 "MCP/cool.dctl"。 |
+
+### `qing_official_run_script` — 运行沙箱脚本 ⚠️
+
+在**沙箱化** Python 3.14 里执行一段脚本，`resolve` 与 `project` 已预注入，用 `result = {...}` 返回结构化数据，`print()` 的内容走 `output` 字段。沙箱屏蔽文件系统、网络与子进程（`os`/`sys`/`pathlib`/`shutil` 不可用），所以它**不能**用来读写本地文件——那类需求走本插件自己的工具。
+
+用途：脚本 API 里有、而本插件还没封装成工具的操作；或一次性批量计算。写脚本前先用 `qing_official_search_api` 确认签名。
+
+**注意**：官方标注这是破坏性工具（脚本能改工程），而它绕过本插件的检查点护栏——需要备份时先自己调 `qing_color_copy_grade` 之外的时间线复制，或让用户确认。
+
+- 【副作用】执行任意 Resolve 操作（沙箱内，无文件/网络/子进程权限）；可能修改工程且**不建检查点**。
+- 【触发时机】脚本 API 有明确能力、但本插件尚未提供对应工具时。优先用现成工具。
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `script` | string | 是 | 要执行的 Python 脚本。用 result 变量返回结构化数据。 |
+| `timeout` | integer | 否 | 超时秒数（默认 10，上限 60）。 |
+
+### `qing_official_run_script_unsafe` — 运行脚本（完全系统权限） ⚠️
+
+在**不受限**的 Python 3.14 里执行脚本，除 Resolve API 外还能访问文件系统、网络与子进程。只有当 `qing_official_run_script` 确实做不到时才用（例如需要写本地文件、调用外部程序、或访问网络）。
+
+**这是本插件风险最高的工具**：它能改工程、也能动磁盘上的任意文件，而且绕过本插件的检查点与 Pre-flight 护栏。调用前必须让用户明确知情并同意。
+
+- 【副作用】执行任意 Python：可读写任意文件、访问网络、起子进程、改工程，且**不建检查点**。
+- 【触发时机】沙箱版确实做不到（需要文件系统/网络/子进程），且用户已明确同意承担风险时。
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `script` | string | 是 | 要执行的 Python 脚本。用 result 变量返回结构化数据。 |
+| `timeout` | integer | 否 | 超时秒数（默认 10，上限 60）。 |
+
+### `qing_official_scripting_api` — 取脚本 API 存根 🔍
+
+返回最新脚本 API 的 Python 存根（.pyi）。`api` 选三套之一：`DaVinciResolveScript.pyi`（主 API，163 KiB）、`fusion_api.pyi`、`ui_api.pyi`。**省钱三招**：`outline=true` 只要顶层定义清单（类名+一句话说明）；`types=["Timeline","TimelineItem"]` 只要这几个定义；`as_file=true` 写到磁盘只回路径，配合本地 grep 读，不吃上下文。写 `qing_official_run_script` 前想确认签名时用这个或 `qing_official_search_api`。
+
+- 【副作用】只读；会起一个官方 MCP 子进程再关闭。as_file=true 时在磁盘写一个 .pyi 文件。
+- 【触发时机】要确认某个 API 的精确签名/参数默认值，或本地存根与运行版本可能不一致时。
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `api` | enum | 否 | 取哪一套存根（默认主 API）。（默认 'DaVinciResolveScript.pyi'） |
+| `types` | string[] | 否 | 只返回这些顶层定义（类 / TypedDict / 别名 / 函数），如 ["Timeline"]。留空返回全部。 |
+| `outline` | boolean | 否 | 只要顶层定义清单与说明，不要存根正文（便宜得多）。（默认 false） |
+| `as_file` | boolean | 否 | 写到磁盘只返回路径（配合本地 grep，最省上下文）。（默认 false） |
+
+### `qing_official_scripting_docs` — 取开发者文档 🔍
+
+返回 Resolve 开发者文档全文或某一节。`document` 选四份之一：`README.md`（37 KiB，脚本 API 指南：数据结构、设置字典、枚举取值）、`DCTLReadme.txt`（DCTL 语法与内置函数）、`FusionTools.md`、`FusionToolReference.md`。`section` 留默认 `"TOC"` 只回目录；给空字符串回全文；给其它值按 Markdown 标题匹配。存根装不下的细节（设置字典的键、枚举取值）都在这里。
+
+- 【副作用】只读；会起一个官方 MCP 子进程再关闭。as_file=true 时在磁盘写文件。
+- 【触发时机】需要设置字典的键名、枚举取值、DCTL 语法这类存根里没有的细节时。
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `document` | enum | 否 | 取哪份文档（默认 README.md）。（默认 'README.md'） |
+| `section` | string | 否 | 要返回的章节；"TOC" 只回目录，空字符串回全文，其它值按 Markdown 标题匹配。（默认 'TOC'） |
+| `as_file` | boolean | 否 | 写到磁盘只返回路径（最省上下文）。（默认 false） |
+
+### `qing_official_search_api` — 搜脚本 API 🔍
+
+在脚本 API 存根里按正则搜索，返回匹配的类型、函数、常量与字典字段及其说明。比 `qing_official_scripting_api` 取整份存根便宜得多——**想查一个名字就用这个**。`pattern` 是大小写不敏感的 Python 正则，例如 `marker`、`(Get|Set)Setting`、`GetNodeGraph`。
+
+- 【副作用】只读；会起一个官方 MCP 子进程再关闭。
+- 【触发时机】想知道某个 API 存不存在、叫什么、参数是什么时——先搜，别整份拉。
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `pattern` | string | 是 | 大小写不敏感的 Python 正则，如 "marker" 或 "(Get\|Set)Setting"。 |
+| `api` | enum | 否 | 只在这一套存根里搜；留空搜全部三套。 |
+
+### `qing_official_status` — 官方 MCP 状态 🔍
+
+检查 Resolve 是否在运行且可被官方 MCP 访问，返回版本号。比 `qing_resolve_health` 轻：只问官方 MCP 一句，不加载脚本 API、不查工程。诊断「插件连不上但 Resolve 明明开着」时，两个都跑一遍能快速分辨是**脚本 API 通道**坏了还是**官方 MCP 通道**坏了。
+
+- 【副作用】只读；会起一个官方 MCP 子进程再关闭（约 0.1 秒）。
+- 【触发时机】需要快速确认 Resolve 存活、或对比两条通道各自的连通性时。
+
+### `qing_official_tools` — 列出官方 MCP 能力 🔍
+
+列出本机官方 Resolve MCP 提供的**全部工具**及其参数 schema（当前版本 18 个），并报告官方 MCP 是否可用。用来在调用前确认参数名、取值范围与默认值，或在官方 MCP 升级后看看多了什么。注意：本插件的 `qing_official_*` 工具是对这些官方工具的封装；若某个官方工具还没有对应封装，可以用 `qing_official_run_script` 或直接按这里返回的 schema 调官方能力。
+
+- 【副作用】只读；会启动一个官方 MCP 子进程再关闭（约 0.1 秒）。
+- 【触发时机】想确认官方 MCP 可用性、查某个官方工具的确切参数、或排查封装与官方不一致时。
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `include_schema` | boolean | 否 | 为 true 时返回每个工具的完整 inputSchema；false 只返回名称与描述。（默认 true） |
+
+### `qing_official_whats_new` — Resolve 更新日志 🔍
+
+返回 DaVinci Resolve 的变更日志条目（新功能与行为变化），用于了解模型训练截止之后引入的能力。`since` 可以给版本号（如 "19.0"）或 ISO 日期（如 "2025-01-25"），只返回这之后的条目。
+
+- 【副作用】只读；会起一个官方 MCP 子进程再关闭。
+- 【触发时机】想确认某个 API 是不是新加的、或排查「文档里有但这个版本没有」时。
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `since` | string | 是 | 你已知的最后一个 Resolve 版本号（如 "19.0"）或最后一个 ISO 日期（如 "2025-01-25"）。 |
+
+### `qing_official_write_dctl` — 写 DCTL
+
+编译并写入（或覆盖）MCP LUT 目录里的 .dctl 文件。DCTL 会作为节点 LUT 生效，用 `Graph.SetLUT(nodeIndex, "MCP/name.dctl")` 应用；已挂该 DCTL 的节点会自动更新。**语法参考**：`qing_official_scripting_docs(document="DCTLReadme.txt")`。
+
+- 【副作用】在 MCP LUT 目录写入/覆盖一个 .dctl 文件（编译失败则报错，不写半成品）。
+- 【触发时机】要用代码精确定义一个色彩变换（比 .cube 更省空间、可带逻辑）时。
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `path` | string | 是 | 文件名，如 "cool.dctl"。 |
+| `content` | string | 是 | DCTL 源码。 |
 
 
-## 媒体池与归档
+## CLI-Anything 工具链（Tier 2）
+
+### `qing_preview_bundle` — 预览包缓存、像素对比与配方
+
+CLI-Anything（Tier 2）`preview-bundle/v1` 工作流：把渲染帧打包成带指纹缓存与 8-bit 像素统计的预览包，支持 `capture`（优先走官方 MCP `get_image`，不可用时自动退回 Resolve 21.2 原生 `ExportFrame`）、`latest`、`list`、`diff`（MAE/RMSE/PSNR + 放大差分图）、`save_recipe` 与 `apply_recipe`。统计结果明确标注为显示参考，非广播级示波器 IRE 读数。
+
+- 【副作用】latest / list 只读；capture / diff / save_recipe / apply_recipe 会在预览包目录写入文件。
+- 【触发时机】做调色前后定量对比、跨轮次复用同一审片位置与参数、或为 DSH 附件内联出图时。
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `action` | enum | 否 | 操作类型：capture / latest / list / diff / save_recipe / apply_recipe。（默认 'latest'） |
+| `recipe` | string | 否 | 配方/预览分组名称。（默认 'timeline-review'） |
+| `source` | enum | 否 | capture 的画面来源。（默认 'timeline'） |
+| `timecode` | string | 否 | capture 指定时间码 HH:MM:SS:FF。 |
+| `frame_offset` | integer | 否 | capture 指定 0 基帧偏移。 |
+| `max_dimension` | integer | 否 | 长边像素上限（默认 1024，上限 4096）。（默认 1024） |
+| `image_path` | string | 否 | 可选：直接打包已有本地图片（离线或跨工具导入）。 |
+| `prefer_native` | boolean | 否 | 为 true 时跳过官方 MCP，直接走原生 ExportFrame/Still。（默认 false） |
+| `force` | boolean | 否 | 为 true 时忽略指纹缓存重新生成。（默认 false） |
+| `limit` | integer | 否 | list 返回的最大条数。（默认 20） |
+| `before` | string | 否 | diff 对比的前图路径或 bundle/manifest 路径。 |
+| `after` | string | 否 | diff 对比的后图路径或 bundle/manifest 路径。 |
+| `diff_out` | string | 否 | diff 差分图输出路径（留空则自动写入临时目录）。 |
+| `recipe_spec` | object | 否 | save_recipe 保存的参数对象。 |
+| `root_dir` | string | 否 | 可选：自定义预览包根目录。 |
+
+### `qing_toolchain` — 本机工具链与安全批处理
+
+CLI-Anything（Tier 2）工具链入口：探测本机 Resolve / ResolveMCP / ffmpeg / ffprobe / uv，执行结构化 ffprobe 探测、安全预设 FFmpeg 转码抽帧、批量渲染队列投递，或调用严格白名单化的 `cli-anything-davinci-resolve` 子命令。禁止任意 Shell 命令注入。
+
+- 【副作用】discover / probe_media 为只读；ffmpeg_export / batch_render 会写输出文件或投递渲染任务。
+- 【触发时机】需要探测素材编码色彩空间、做代理转码/抽帧、或批量编排 Resolve 与 FFmpeg 任务时。
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `action` | enum | 否 | 操作类型：discover / probe_media / ffmpeg_export / batch_render / cli_anything_exec。（默认 'discover'） |
+| `input_path` | string | 否 | probe_media 或 ffmpeg_export 的输入文件路径。 |
+| `output_path` | string | 否 | ffmpeg_export 的输出文件路径。 |
+| `preset` | string | 否 | ffmpeg_export 预设名（h264_review / h264_master / prores_proxy / prores_422 / dnxhr_lb / audio_wav / still_png）。（默认 'h264_review'） |
+| `start_s` | number | 否 | ffmpeg_export 起始秒数。 |
+| `duration_s` | number | 否 | ffmpeg_export 截取时长（秒）。 |
+| `scale` | string | 否 | ffmpeg_export 目标分辨率，如 1280:720。 |
+| `overwrite` | boolean | 否 | 是否允许覆盖已存在的输出文件。（默认 false） |
+| `dry_run` | boolean | 否 | 仅返回即将执行的白名单参数，不实际写入。（默认 false） |
+| `jobs` | object[] | 否 | batch_render 的任务列表：FFmpeg 模式传 {input_path, output_path, preset?}；Resolve 模式传 {preset_name?, target_dir?, custom_name?}。 |
+| `batch_mode` | enum | 否 | batch_render 执行后端：ffmpeg（默认）或 resolve_deliver。（默认 'ffmpeg'） |
+| `cli_args` | string[] | 否 | cli_anything_exec 的参数数组（仅允许白名单前缀，如 ['toolchain', 'discover']）。 |
+| `ffmpeg_path` | string | 否 | 可选：显式指定 ffmpeg 可执行文件路径。 |
+| `ffprobe_path` | string | 否 | 可选：显式指定 ffprobe 可执行文件路径。 |
+
+
+## 媒体池与归档（Tier 3）
+
+### `qing_media_ai` — 素材 AI 分析与选中项（21.0–21.0.4）
+
+覆盖 Resolve 21.0–21.0.4 素材分析与选择 API：`remove_motion_blur`、`intellisearch`、`analyze_slate`、`selected_clips`。
+
+- 【副作用】selected_clips 只读；其余操作会触发 AI 分析或生成去模糊素材。
+- 【触发时机】查询当前选中的素材、去运动模糊、建立智能检索索引或自动识别场记板时。
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `action` | enum | 否 | 操作类型。（默认 'selected_clips'） |
+| `scope` | enum | 否 | selected_clips 查询来源。（默认 'media_pool'） |
+| `clip_name` | string | 否 | remove_motion_blur 目标素材名。 |
+| `identify_faces` | boolean | 否 | intellisearch 是否识别人脸。（默认 true） |
+| `better_mode` | boolean | 否 | intellisearch 是否启用高精度模式。（默认 false） |
+| `marker_color` | string | 否 | analyze_slate 场记板标记颜色。（默认 'Blue'） |
+| `options` | object | 否 | remove_motion_blur 的 deblurOption 参数。 |
 
 ### `qing_media_auto_bin` — 按机位/日期自动分箱 ⚠️
 
@@ -165,7 +474,64 @@
 | `dry_run` | boolean | 否 | 为 true 时只返回将要写入的素材清单。（默认 false） |
 
 
-## 时间线编辑
+## 时间线与精剪（Tier 3）
+
+### `qing_edit_ops` — 时间线精剪操作（21.1–21.1.2）
+
+覆盖 Resolve 21.1–21.1.2 原生精剪 API：`delete_gaps`、`move_items`、`ripple_delete_silence`、`add_transition`、`get_fades`/`set_fades`、`get_speed`/`set_speed`、`copy_attributes`、`get_blanking`/`set_blanking`。
+
+- 【副作用】get_* 为只读；其余操作会修改时间线或片段属性，并先建立检查点备份。
+- 【触发时机】删空隙、波纹删静音、加转场、设淡入淡出/变速、复制属性或遮幅时。
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `action` | enum | 是 | 精剪操作类型。 |
+| `track_type` | enum | 否 | 目标轨道类型。（默认 'video'） |
+| `track_index` | integer | 否 | 目标轨道序号（1 基）。（默认 1） |
+| `item_index` | integer | 否 | 单片段操作的片段序号（0 基）。（默认 0） |
+| `item_indices` | integer[] | 否 | 多片段操作的片段序号列表（0 基）。 |
+| `options` | object | 否 | 透传给官方 API 的字典参数（如 position/fades/speedOptions/transitionOptions）。 |
+| `move_linked` | boolean | 否 | move_items 是否联动移动链接片段。（默认 true） |
+| `subframe_precision` | boolean | 否 | move_items 是否启用子帧精度。（默认 false） |
+| `timeline_name` | string | 否 | 时间线名称；留空为当前时间线。 |
+| `allow_without_backup` | boolean | 否 | 跳过备份直接写入。（默认 false） |
+
+### `qing_effects` — 原生效果列表与增删（21.1.2）
+
+覆盖 Resolve 21.1.2 效果 API：`list`、`add`、`get`、`delete`。
+
+- 【副作用】list / get 只读；add / delete 会修改片段效果栈，并先建立检查点备份。
+- 【触发时机】查询可用 ResolveFX/音频效果并批量挂载或清理片段效果时。
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `action` | enum | 否 | 效果操作类型。（默认 'list'） |
+| `media_type` | string | 否 | list 的媒体类型筛选（如 video / audio）。 |
+| `category` | string | 否 | 效果分类（如 ResolveFX / Audio）。（默认 'ResolveFX'） |
+| `effect_id` | string | 否 | add 的效果 id。 |
+| `track_type` | enum | 否 | 轨道类型。（默认 'video'） |
+| `item_index` | integer | 否 | 片段序号（0 基）。（默认 0） |
+| `effect_indices` | integer[] | 否 | delete 要删除的效果序号列表（0 基）。 |
+| `timeline_name` | string | 否 | 时间线名称；留空为当前时间线。 |
+| `allow_without_backup` | boolean | 否 | 跳过备份直接写入。（默认 false） |
+
+### `qing_multicam` — 多机位剪辑与自动对齐（21.1）
+
+覆盖 Resolve 21.1 多机位 API：`create`、`flatten`、`smart_switch`、`auto_align`。
+
+- 【副作用】会新建多机位素材或修改时间线片段，执行前自动建立检查点备份。
+- 【触发时机】同步多机位、智能切镜、展平多机位或波形/时间码对齐片段时。
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `action` | enum | 是 | 多机位操作类型。 |
+| `clip_names` | string[] | 否 | create 的媒体池素材名列表。 |
+| `item_index` | integer | 否 | flatten 的视频片段序号（0 基）。（默认 0） |
+| `item_indices` | integer[] | 否 | auto_align 的视频片段序号列表（0 基）。 |
+| `grade_option` | integer | 否 | flatten 的调色保留选项（见官方文档 FlattenMulticamGrade）。（默认 0） |
+| `options` | object | 否 | 透传选项（multicamOptions / smartSwitchSettings / autoAlignOptions）。 |
+| `timeline_name` | string | 否 | 时间线名称；留空为当前时间线。 |
+| `allow_without_backup` | boolean | 否 | 跳过备份直接写入。（默认 false） |
 
 ### `qing_timeline_add_clips` — 向轨道追加/插入片段
 
@@ -439,8 +805,26 @@
 | `name` | string | 否 | 新的轨道名；留空表示不改。 |
 | `timeline_name` | string | 否 | 时间线名称；留空为当前时间线。 |
 
+### `qing_transcription` — 音频转写与自动字幕（21.0–21.1.2）
 
-## Color 调色
+覆盖 Resolve 21.0–21.1.2 转写与字幕 API：`transcribe`、`get`、`set`、`clear`、`create_subtitles`、`subtitles_status`。
+
+- 【副作用】get / subtitles_status 只读；其余操作会生成或改写转写与字幕轨，并先建立检查点备份。
+- 【触发时机】做语音转文字、回写校对文本或一键生成字幕轨时。
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `action` | enum | 否 | 转写/字幕操作类型。（默认 'get'） |
+| `clip_name` | string | 否 | 可选：指定媒体池素材名；留空则作用于当前时间线。 |
+| `use_speaker_detection` | boolean | 否 | transcribe 是否启用说话人检测。 |
+| `use_nested` | boolean | 否 | 是否操作嵌套片段转写。（默认 false） |
+| `transcription` | object | 否 | set 操作传入的转写结构。 |
+| `caption_settings` | object | 否 | create_subtitles 参数（autoCaptionSettings）。 |
+| `timeline_name` | string | 否 | 时间线名称；留空为当前时间线。 |
+| `allow_without_backup` | boolean | 否 | 跳过备份直接写入。（默认 false） |
+
+
+## Color 调色（Tier 3）
 
 ### `qing_color_apply_drx` — 应用 .drx 预设（PowerGrade） ⚠️ 💾
 
@@ -463,6 +847,23 @@
 | `allow_without_backup` | boolean | 否 | 备份失败时是否仍继续。（默认 false） |
 | `dry_run` | boolean | 否 | 为 true 时只回报目标片段。（默认 false） |
 
+### `qing_color_auto` — Auto Color 与原生 CDL（21.2）
+
+调用 DaVinci Resolve 21.2 新增的 Auto Color 与节点原生 CDL 读取能力：`apply` / `set_enabled` / `get_enabled` / `clear` / `get_cdl`。写入动作前自动执行工程保存与时间线检查点备份。
+
+- 【副作用】get_enabled / get_cdl 只读；apply / set_enabled / clear 会修改目标片段调色并先建立检查点备份。
+- 【触发时机】批量做 Auto Color 预平衡或直接读取节点 ASC CDL 时。
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `action` | enum | 否 | 操作类型。（默认 'get_enabled'） |
+| `item_index` | integer | 否 | 视频轨片段序号（0 基）。（默认 0） |
+| `track_index` | integer | 否 | 视频轨号（1 基）。（默认 1） |
+| `node_index` | integer | 否 | get_cdl 的节点序号（1 基）。（默认 1） |
+| `enabled` | boolean | 否 | set_enabled 的开关值。（默认 true） |
+| `timeline_name` | string | 否 | 时间线名称；留空为当前时间线。 |
+| `allow_without_backup` | boolean | 否 | 跳过备份直接写入。（默认 false） |
+
 ### `qing_color_copy_grade` — 批量复制调色 ⚠️ 💾
 
 把源片段（或播放头所在片段）的完整调色节点树复制到一批目标片段（``CopyGrades``）。常用于整场戏统一基础调色后逐条做局部调整。注意：这是**整体覆盖**——目标片段原有的 grade 会被换掉；Resolve 的 API 没有「保留目标节点、只粘贴部分」的选项，关键帧也不会带过去，需要的话得手动补。
@@ -481,27 +882,9 @@
 | `allow_without_backup` | boolean | 否 | 备份失败时是否仍继续。（默认 false） |
 | `dry_run` | boolean | 否 | 为 true 时只回报将要覆盖的片段。（默认 false） |
 
-### `qing_color_grab_frame` — 导出当前帧做视觉审片
+### `qing_color_inspect_nodes` — 批量检查节点树一致性 🔍
 
-把当前播放头画面导出为 PNG/JPG 并把图片直接返回（多模态可直接查看），同时给出文件路径，以及一份从导出文件量出来的像素统计（死白/死黑面积、亮度分位数、饱和度），用于检查曝光、高光、肤色与构图，形成 挂载预设 → 截图审片 → 参数微调 的闭环。注意图片是「显示参考」，不是示波器：精确的信号级判断仍以 Resolve 的波形图为准。
-
-- 【副作用】在临时目录写一张静帧文件；会临时把界面切到调色页（不修改工程内容）。
-- 【触发时机】应用 LUT / DRX / 复制调色之后确认画面；或需要给用户展示某一刻构图时。
-
-| 参数 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `file_format` | enum | 否 | 导出格式。（默认 'png'） |
-| `tag` | string | 否 | 文件名标签，便于区分多张截图（如 'after_lut'）。（默认 'frame'） |
-| `out_dir` | string | 否 | 导出目录；留空用临时目录。 |
-| `also_grab_selected` | boolean | 否 | 为 true 时额外导出时间线上前 N 个片段的首帧对比图。（默认 false） |
-| `compare_count` | integer | 否 | also_grab_selected 时导出多少个片段。（默认 3） |
-| `timeline_name` | string | 否 | 时间线名称；留空为当前时间线。 |
-| `grid_count` | integer | 否 | 大于 0 时改为返回一张**缩略图网格**（一次覆盖整条时间线的 N 个等距帧，1–48），走官方 Resolve MCP 的 get_thumbnails。比逐帧导静帧快一个数量级，适合「这条时间线整体什么调性」这类问题；需要 Resolve 21.1+ 的官方 MCP。（默认 0） |
-| `grid_max_dimension` | integer | 否 | grid_count 生效时整张网格图的长边像素上限。（默认 1568） |
-
-### `qing_color_inspect_nodes` — 解析片段节点树 🔍
-
-读取片段（或整条时间线）的调色节点树：节点数量、标签与色标、启用状态、挂载的 LUT、节点内改过的工具组。可批量覆盖多条片段，便于判断调色是否统一。返回的 index 是 1 基序号，**删节点后会整体重排**；要长期引用某个节点请用 label。传 include_grade_detail=true 时会额外读取官方 Resolve MCP 的 describe_grade，拿到脚本 API 读不到的东西：每个节点里参数**实际偏离默认值多少**、以及调过色节点的 ASC CDL 等效值（需 Resolve 21.1+ 且装了官方 MCP，否则该项会被跳过并说明原因）。
+跨时间线批量读取节点数量、标签、色标、启用状态、挂载的 LUT 与节点内改过的工具组，用于检查多镜头之间的节点结构是否统一。若只看**单个镜头**的实际调色参数偏离值与 ASC CDL 等效值，优先调用官方 MCP 的 `qing_official_describe_grade`（本工具传 include_grade_detail=true 也会按需透传）。返回的 index 是 1 基序号，**删节点后会整体重排**；要长期引用某个节点请用 label。
 
 - 【副作用】只读（唯一例外：某些版本读取节点 LUT 会触发一次 LUT 列表刷新）。
 - 【触发时机】接手一镜调色、检查批量套用结果、或决定要挂 LUT 到第几个节点之前。
@@ -574,81 +957,62 @@
 | `allow_without_backup` | boolean | 否 | 备份失败时是否仍继续。（默认 false） |
 
 
-## Fusion 合成
+## 音频 AI 与相册（Tier 3）
 
-### `qing_fusion_add_tool` — 添加 Fusion 节点 ⚠️ 💾
+### `qing_audio_ai` — 音频 AI 与响度处理（21.0–21.1.2）
 
-给片段的 Fusion 合成添加一个节点（TextPlus / Transform / ColorCorrector / Merge / Blur 等），可同时写入初始输入值。片段没有合成时会自动新建。注意：Fusion 界面里只有「恰好选中一个节点」时才把新节点接在其后（手册 p1304/p1307），而脚本 AddTool 新建的节点默认是**未连线**的；未连线的节点不参与输出、画面不会变。connect_to_output=true 会尝试把它接到 MediaOut，但脚本接口对连线的支持随版本而异——返回值里 connected_to_output=false 就说明没接上，需要到 Fusion 页面手动连线（或在已选中单个节点时再试）。
+覆盖 Resolve 21.0–21.1.2 音频能力：`normalize`、`normalize_modes`、`analyze_levels`、`get_voice_isolation`/`set_voice_isolation`（支持轨道级或片段级）、`classify`/`clear_classification` 与 `generate_speech`。
 
-- 【副作用】在片段上新增 Fusion 节点并可能改写合成连线（破坏性，可用备份时间线回滚）。
-- 【触发时机】要加字幕条、角标、水印、简单合成或局部模糊时。
-- 【自动备份】执行前会 SaveProject() 并 DuplicateTimeline 生成 `[Backup_HHMMSS]_原时间线名`。
-
-| 参数 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `tool_type` | string | 是 | Fusion 节点类型，见工具描述里的白名单。 |
-| `inputs` | FusionInputSpec[] | 否 | 要同时写入的输入值，如 StyledText / Size / Center。 |
-| `item_index` | integer | 否 | 片段序号（0 基）；留空取播放头所在片段。 |
-| `comp_index` | integer | 否 | 合成序号（1 基）；留空用第一个。 |
-| `connect_to_output` | boolean | 否 | 是否自动把新节点接到 MediaOut（简单单节点场景建议 true）。（默认 true） |
-| `timeline_name` | string | 否 | 时间线名称；留空为当前时间线。 |
-| `allow_without_backup` | boolean | 否 | 备份失败时是否仍继续。（默认 false） |
-
-<details><summary>参数结构体</summary>
-
-**`FusionInputSpec`**
-
-| 字段 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `name` | string | 是 | 输入名（如 StyledText / Size / Center）。 |
-| `value` | string | 是 | 输入值。文本用字符串；数值用数字；Center 这类点坐标用 {"1": x, "2": y}。 |
-| `time` | integer | 否 | 给关键帧时的时间（帧）；留空表示静态值。 |
-
-</details>
-
-### `qing_fusion_inspect` — 查看片段 Fusion 合成 🔍
-
-列出片段上的 Fusion 合成与其中所有节点（名称、类型、常用输入当前值）。
-
-- 【副作用】只读。
-- 【触发时机】要在已有合成里改文字/位置之前，先确认节点名。
+- 【副作用】normalize_modes / analyze_levels / get_voice_isolation 只读；写入动作会修改音轨/片段或生成语音素材并先备份。
+- 【触发时机】做响度标准化、AI 人声隔离、音频分类或语音生成时。
 
 | 参数 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `item_index` | integer | 否 | 片段序号（0 基，视频轨道 1）；留空取播放头所在片段。 |
+| `action` | enum | 是 | 音频操作类型。 |
+| `scope` | enum | 否 | 作用域：track / item / clip。（默认 'track'） |
+| `track_index` | integer | 否 | 音轨号（1 基）。（默认 1） |
+| `item_index` | integer | 否 | 音频片段序号（0 基）。 |
+| `item_indices` | integer[] | 否 | normalize 片段序号列表（0 基）。 |
+| `standard` | string | 否 | analyze_levels 标准名（如 BS.1770-4 / EBU R128）。（默认 'EBU R128'） |
+| `timecode` | string | 否 | generate_speech 插入时间码。 |
+| `options` | object | 否 | 透传给官方 API 的字典参数（voiceIsolationState / normalizeAudioOptions / speechSettings）。 |
 | `timeline_name` | string | 否 | 时间线名称；留空为当前时间线。 |
+| `allow_without_backup` | boolean | 否 | 跳过备份直接写入。（默认 false） |
 
-### `qing_fusion_set_input` — 修改 Fusion 节点属性 ⚠️ 💾
+### `qing_photo_album` — 照片相册工作流（21.1.2）
 
-修改已有 Fusion 节点的输入值（文本、坐标、数值、颜色），可批量。例如把 TextPlus 的 StyledText 改成新文案、把 Transform 的 Size 改成 1.2。
+覆盖 Resolve 21.1.2 Photo Album API：`count`、`current`、`create_empty`、`create_from_photos`、`delete`、`add_photos`、`set_render_settings`、`quick_export`。
 
-- 【副作用】覆盖节点输入值（破坏性：原值被替换，可用备份时间线回滚）。
-- 【触发时机】改字幕文案、微调位置缩放、批量统一角标透明度时。
-- 【自动备份】执行前会 SaveProject() 并 DuplicateTimeline 生成 `[Backup_HHMMSS]_原时间线名`。
+- 【副作用】count / current 只读；其余操作会创建/删除相册、添加照片或触发快速导出。
+- 【触发时机】在 Resolve 21.1.2+ 里管理照片相册与批量导出静帧时。
 
 | 参数 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `tool_name` | string | 是 | 节点名，如 'TextPlus1'（可用 qing_fusion_inspect 查）。 |
-| `inputs` | FusionInputSpec[] | 是 | 要写入的输入列表。 |
-| `item_index` | integer | 否 | 片段序号（0 基）；留空取播放头所在片段。 |
-| `comp_index` | integer | 否 | 合成序号（1 基）；留空用第一个。 |
-| `timeline_name` | string | 否 | 时间线名称；留空为当前时间线。 |
-| `allow_without_backup` | boolean | 否 | 备份失败时是否仍继续。（默认 false） |
+| `action` | enum | 否 | 相册操作类型。（默认 'count'） |
+| `name` | string | 否 | 新建相册名称。 |
+| `photo_names` | string[] | 否 | 媒体池照片素材名列表。 |
+| `preset_name` | string | 否 | quick_export 的预设名。 |
+| `options` | object | 否 | 渲染设置字典（PhotoRenderSettings / PhotoQuickExportRenderSettings）。 |
 
-<details><summary>参数结构体</summary>
 
-**`FusionInputSpec`**
+## DCTL 与交付（Tier 3）
 
-| 字段 | 类型 | 必填 | 说明 |
+### `qing_dctl_presets` — DCTL 校验加密与渲染预设/快导（21.1）
+
+覆盖 Resolve 21.1 DCTL 与交付增强 API：`validate_dctl`、`encrypt_dctl`、`update_render_preset`、`set_quick_export_enabled`、`audio_render_formats`、`audio_render_codecs`、`quick_export`、`quick_export_status`。
+
+- 【副作用】validate_dctl / audio_render_* / quick_export_status 只读；其余操作会加密 DCTL、改预设或启动快速导出。
+- 【触发时机】在写入 DCTL 后做原生语法校验、管理快导预设或查询纯音频导出编码时。
+
+| 参数 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `name` | string | 是 | 输入名（如 StyledText / Size / Center）。 |
-| `value` | string | 是 | 输入值。文本用字符串；数值用数字；Center 这类点坐标用 {"1": x, "2": y}。 |
-| `time` | integer | 否 | 给关键帧时的时间（帧）；留空表示静态值。 |
-
-</details>
-
-
-## Deliver 交付
+| `action` | enum | 是 | 操作类型。 |
+| `dctl_source` | string | 否 | validate_dctl 的 DCTL 源码文本。 |
+| `input_path` | string | 否 | encrypt_dctl 的源 DCTL 文件路径。 |
+| `preset_name` | string | 否 | 渲染/快导预设名。 |
+| `enabled` | boolean | 否 | set_quick_export_enabled 的开关。（默认 true） |
+| `format_ext` | string | 否 | audio_render_codecs 的格式扩展名（如 wav / mp3）。 |
+| `options` | object | 否 | 透传字典参数（encryptDCTLOptions / presetInfo）。 |
 
 ### `qing_deliver_delete_jobs` — 删除队列任务 ⚠️
 
@@ -777,249 +1141,76 @@
 - 【触发时机】发现预设/输出目录设错需要立即止损时。
 
 
-## 官方 MCP 层
+## Fusion 合成（Tier 3）
 
-### `qing_official_delete_lut_file` — 删除 LUT / DCTL 文件 ⚠️
+### `qing_fusion_add_tool` — 添加 Fusion 节点 ⚠️ 💾
 
-从 MCP LUT 目录删除一个 LUT 或 DCTL 文件（按扩展名区分）。`path` 是文件名，如 "warm.cube" 或 "cool.dctl"。**只删 MCP LUT 目录里的文件**，不动用户的其它 LUT。
+给片段的 Fusion 合成添加一个节点（TextPlus / Transform / ColorCorrector / Merge / Blur 等），可同时写入初始输入值。片段没有合成时会自动新建。注意：Fusion 界面里只有「恰好选中一个节点」时才把新节点接在其后（手册 p1304/p1307），而脚本 AddTool 新建的节点默认是**未连线**的；未连线的节点不参与输出、画面不会变。connect_to_output=true 会尝试把它接到 MediaOut，但脚本接口对连线的支持随版本而异——返回值里 connected_to_output=false 就说明没接上，需要到 Fusion 页面手动连线（或在已选中单个节点时再试）。
 
-- 【副作用】删除磁盘文件（不可撤销；已挂该 LUT 的节点会失效）。
-- 【触发时机】清理自己生成的 LUT/DCTL、或换掉一个不再需要的变换时。
-
-| 参数 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `path` | string | 是 | 文件名，如 "warm.cube" 或 "cool.dctl"。 |
-
-### `qing_official_describe_grade` — 读调色实际内容 🔍
-
-返回一个 grade 里**节点实际装了什么**，让「这个 look 长什么样」可以靠读而不是靠渲染对比来回答。每个节点报告：用到的工具（挂的 LUT、OFX 插件、每一组偏离默认值的参数）、节点标签与色标、启用状态；调过色时还给出 ASC CDL 等效值；并附当前色彩管理设置。
-
-**这是脚本 API 结构上拿不到的东西**：脚本只能读到「节点里有 HSL Qualifier」，读不到「Blur 半径被改成了 12.5」。`source` 选片段级 / 时间线级 / 照片页；`timecode`+`track` 可以指向别的片段。
-
-- 【副作用】只读；会起一个官方 MCP 子进程再关闭。
-- 【触发时机】接手别人的调色、要复刻某个 look、或想确认「到底改了哪些参数」时。
+- 【副作用】在片段上新增 Fusion 节点并可能改写合成连线（破坏性，可用备份时间线回滚）。
+- 【触发时机】要加字幕条、角标、水印、简单合成或局部模糊时。
+- 【自动备份】执行前会 SaveProject() 并 DuplicateTimeline 生成 `[Backup_HHMMSS]_原时间线名`。
 
 | 参数 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `source` | enum | 否 | 描述哪一层节点图（默认播放头所在片段）。（默认 'timeline_item'） |
-| `layer` | integer | 否 | 节点堆叠层号（1 基，默认第一层）。只对 timeline_item / photo 有效。 |
-| `timecode` | string | 否 | 时间线时间码 HH:MM:SS:FF，用来指向别的片段；留空取播放头所在片段。 |
-| `track` | integer | 否 | 视频轨道号（1 基，从下往上数，V1 在最下）。默认最上层轨道。 |
+| `tool_type` | string | 是 | Fusion 节点类型，见工具描述里的白名单。 |
+| `inputs` | FusionInputSpec[] | 否 | 要同时写入的输入值，如 StyledText / Size / Center。 |
+| `item_index` | integer | 否 | 片段序号（0 基）；留空取播放头所在片段。 |
+| `comp_index` | integer | 否 | 合成序号（1 基）；留空用第一个。 |
+| `connect_to_output` | boolean | 否 | 是否自动把新节点接到 MediaOut（简单单节点场景建议 true）。（默认 true） |
+| `timeline_name` | string | 否 | 时间线名称；留空为当前时间线。 |
+| `allow_without_backup` | boolean | 否 | 备份失败时是否仍继续。（默认 false） |
 
-### `qing_official_generate_lut` — 按函数生成 .cube
+<details><summary>参数结构体</summary>
 
-用一个 Python 变换函数在立方体格点上逐点求值，生成 .cube 3D LUT，写到 MCP LUT 目录。`transform` 是**函数体**：接收 r/g/b（[0,1] 浮点，编码取决于节点所在位置），必须返回 (r, g, b)。返回里会列出当前生效的色彩管理设置，便于判断该在哪编码下计算。
+**`FusionInputSpec`**
 
-典型用法：`r*0.9, g*0.95, b*1.05` 做轻微色偏；或 `r**0.9` 提亮中间调。
+| 字段 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `name` | string | 是 | 输入名（如 StyledText / Size / Center）。 |
+| `value` | string | 是 | 输入值。文本用字符串；数值用数字；Center 这类点坐标用 {"1": x, "2": y}。 |
+| `time` | integer | 否 | 给关键帧时的时间（帧）；留空表示静态值。 |
 
-- 【副作用】在 MCP LUT 目录生成一个 .cube 文件（覆盖同名文件）。
-- 【触发时机】需要一个精确的数学变换（色偏、Gamma、通道混合），而现成 LUT 都不合适时。
+</details>
+
+### `qing_fusion_inspect` — 查看片段 Fusion 合成 🔍
+
+列出片段上的 Fusion 合成与其中所有节点（名称、类型、常用输入当前值）。
+
+- 【副作用】只读。
+- 【触发时机】要在已有合成里改文字/位置之前，先确认节点名。
 
 | 参数 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `path` | string | 是 | .cube 文件名，如 "warm.cube"。 |
-| `size` | integer | 是 | 每轴格点数（17 / 33 / 65 最常见）。 |
-| `transform` | string | 是 | Python 函数体：接收 r, g, b，返回 (r, g, b)。 |
+| `item_index` | integer | 否 | 片段序号（0 基，视频轨道 1）；留空取播放头所在片段。 |
+| `timeline_name` | string | 否 | 时间线名称；留空为当前时间线。 |
 
-### `qing_official_get_image` — 渲染单帧画面 🔍
+### `qing_fusion_set_input` — 修改 Fusion 节点属性 ⚠️ 💾
 
-渲染一帧画面并返回图像 + 基本 grade 与色彩科学信息。**画面已完整调色与色彩管理，但不含显示 LUT**。超过 `max_dimension` 会自动缩小（默认 1024，上限 4096）。
+修改已有 Fusion 节点的输入值（文本、坐标、数值、颜色），可批量。例如把 TextPlus 的 StyledText 改成新文案、把 Transform 的 Size 改成 1.2。
 
-比本插件的 `qing_color_grab_frame` 强的地方：① 可以指定任意 `timecode` / `frame_offset`，**不移动播放头**；② `source` 可选整条时间线合成 / 单个片段 / 媒体池素材 / 照片页；③ 支持 `roi_*` **局部放大**——区域按 `max_dimension` 渲染，裁切真的换来细节，适合检查高光、噪点、边缘这类小范围问题。
-
-- 【副作用】只读；会起一个官方 MCP 子进程、渲染一帧并写一个图片文件到临时目录。
-- 【触发时机】要看某一帧的确切画面、或需要局部放大看细节时。
+- 【副作用】覆盖节点输入值（破坏性：原值被替换，可用备份时间线回滚）。
+- 【触发时机】改字幕文案、微调位置缩放、批量统一角标透明度时。
+- 【自动备份】执行前会 SaveProject() 并 DuplicateTimeline 生成 `[Backup_HHMMSS]_原时间线名`。
 
 | 参数 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `source` | enum | 否 | 渲染什么（默认整条时间线合成）。（默认 'timeline'） |
-| `timecode` | string | 否 | 时间线时间码 HH:MM:SS:FF；留空取播放头位置。只对 source=timeline 有效。 |
-| `frame_offset` | integer | 否 | 相对源起点的 0 基帧偏移（source=timeline 时是 timecode 的替代）。 |
-| `clip_name` | string | 否 | 只对 source=media_pool_clip 有效：素材名。 |
-| `max_dimension` | integer | 否 | 长边像素上限（默认 1024，上限 4096）。（默认 1024） |
-| `roi_x` | number | 否 | 区域左边界（占画面宽度的比例，默认 0）。 |
-| `roi_y` | number | 否 | 区域上边界（占画面高度的比例，默认 0）。 |
-| `roi_width` | number | 否 | 区域宽度（占画面宽度的比例，默认 1 = 全宽）。 |
-| `roi_height` | number | 否 | 区域高度（占画面高度的比例，默认 1 = 全高）。 |
-| `out_dir` | string | 否 | 图片保存目录；留空用插件临时目录。 |
-| `tag` | string | 否 | 文件名标签，便于区分多张图（如 "before_lut"）。（默认 'official_frame'） |
+| `tool_name` | string | 是 | 节点名，如 'TextPlus1'（可用 qing_fusion_inspect 查）。 |
+| `inputs` | FusionInputSpec[] | 是 | 要写入的输入列表。 |
+| `item_index` | integer | 否 | 片段序号（0 基）；留空取播放头所在片段。 |
+| `comp_index` | integer | 否 | 合成序号（1 基）；留空用第一个。 |
+| `timeline_name` | string | 否 | 时间线名称；留空为当前时间线。 |
+| `allow_without_backup` | boolean | 否 | 备份失败时是否仍继续。（默认 false） |
 
-### `qing_official_get_thumbnails` — 渲染缩略图网格 🔍
+<details><summary>参数结构体</summary>
 
-把一个源的 N 帧排成**一张网格图**返回。每格有标注（时间码或片段内帧偏移），想看某一格的全尺寸再调 `qing_official_get_image`。问「这个片段/这条时间线整体什么样」用这个；问「这一帧长什么样」用 `qing_official_get_image`。
+**`FusionInputSpec`**
 
-`count` 默认 12（1–48）。网格整体受 `max_dimension` 限制，格数越多每格越小。`start`/`end` 可用帧偏移或时间码（source=timeline 时）限定区间，中间帧均匀分布。
-
-- 【副作用】只读；会起一个官方 MCP 子进程、渲染 N 帧并写一张网格图到临时目录。
-- 【触发时机】要快速扫一遍整条时间线/一个片段的调性，而不是盯某一帧时。
-
-| 参数 | 类型 | 必填 | 说明 |
+| 字段 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `source` | enum | 否 | 采样什么（默认整条时间线合成）。（默认 'timeline'） |
-| `count` | integer | 否 | 显示多少帧（1–48，默认 12）。（默认 12） |
-| `start` | integer | 否 | 区间起点：0 基帧偏移，或时间码 "HH:MM:SS:FF"（source=timeline 时）。留空取源起点。 |
-| `end` | integer | 否 | 区间终点，形式同 start。留空取源终点。 |
-| `clip_name` | string | 否 | 只对 source=media_pool_clip 有效：素材名。 |
-| `max_dimension` | integer | 否 | 整张网格的长边像素上限（不是单格；默认 1568，上限 4096）。（默认 1568） |
-| `out_dir` | string | 否 | 图片保存目录；留空用插件临时目录。 |
-| `tag` | string | 否 | 文件名标签。（默认 'official_grid'） |
+| `name` | string | 是 | 输入名（如 StyledText / Size / Center）。 |
+| `value` | string | 是 | 输入值。文本用字符串；数值用数字；Center 这类点坐标用 {"1": x, "2": y}。 |
+| `time` | integer | 否 | 给关键帧时的时间（帧）；留空表示静态值。 |
 
-### `qing_official_install_extras` — 下载安装 Extras 包
-
-排队下载并安装「Extras 下载管理器」包。`names` 必须与 `qing_official_list_extras` 报告的名字**完全一致**（如 ["AI Slate ID"]）。安装是异步的，用 `qing_official_list_extras` 轮询状态。
-
-**下载量可能有几个 GiB**：调用前必须让用户明确同意。
-
-- 【副作用】从网上下载并安装可选包（可能数 GiB、耗时很长），会改变 Resolve 的安装内容。
-- 【触发时机】用户明确要求安装某个可选包，且已知道体积与耗时之后。
-
-| 参数 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `names` | string[] | 是 | Extras 包名列表，必须与 list_extras 报告的一致。 |
-
-### `qing_official_launch_resolve` — 启动 Resolve 🔍
-
-启动 DaVinci Resolve 并等它就绪（官方实现超时 60 秒）。本插件的其他工具都要求 Resolve 已在运行；当 `qing_resolve_health` 报 `resolve_not_connected` 且用户希望由脚本启动时用这个。已经启动时不会有副作用。
-
-- 【副作用】启动一个 GUI 应用（Resolve 会出现在屏幕上，加载可能要几十秒）。
-- 【触发时机】Resolve 没在运行，而用户要求开始干活、不想自己点图标时。
-
-### `qing_official_list_extras` — 列出 Extras 包 🔍
-
-列出当前 Resolve 版本可用的「Extras 下载管理器」包及其安装状态。这些是可选包（多数是 AI 模型），某些脚本 API 调用需要它们才能工作。**装之前先问用户**：下载量可能有好几个 GiB。
-
-- 【副作用】只读；会起一个官方 MCP 子进程再关闭。
-- 【触发时机】某个脚本 API 报缺少模型、或想看看有哪些可选能力时。
-
-### `qing_official_list_luts` — 列出 LUT / DCTL 🔍
-
-递归列出全局 LUTs 目录里的 LUT 与 DCTL 文件。`kind` 过滤：`lut`（.3dl/.cube/.dat/.lut/.olut）、`dctl`（.dctl）、`all`（两者）。想给片段挂某个 LUT 但不确定确切文件名/相对路径时先列一下。
-
-- 【副作用】只读；会起一个官方 MCP 子进程再关闭。
-- 【触发时机】挂 LUT 前确认文件名、或排查「明明装了 LUT 却找不到」时。
-
-| 参数 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `kind` | enum | 否 | 列出哪类文件（默认 all）。（默认 'all'） |
-
-### `qing_official_read_dctl` — 读 DCTL 源码 🔍
-
-返回全局 LUTs 目录里某个 .dctl 文件的源码。`path` 是**相对 LUTs 目录**的路径，如 "MCP/cool.dctl"（先用 `qing_official_list_luts(kind="dctl")` 拿到确切名字）。
-
-- 【副作用】只读；会起一个官方 MCP 子进程再关闭。
-- 【触发时机】要改一个已有 DCTL、或想参考它的写法时。
-
-| 参数 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `path` | string | 是 | 相对全局 LUTs 目录的路径，如 "MCP/cool.dctl"。 |
-
-### `qing_official_run_script` — 运行沙箱脚本 ⚠️
-
-在**沙箱化** Python 3.14 里执行一段脚本，`resolve` 与 `project` 已预注入，用 `result = {...}` 返回结构化数据，`print()` 的内容走 `output` 字段。沙箱屏蔽文件系统、网络与子进程（`os`/`sys`/`pathlib`/`shutil` 不可用），所以它**不能**用来读写本地文件——那类需求走本插件自己的工具。
-
-用途：脚本 API 里有、而本插件还没封装成工具的操作；或一次性批量计算。写脚本前先用 `qing_official_search_api` 确认签名。
-
-**注意**：官方标注这是破坏性工具（脚本能改工程），而它绕过本插件的检查点护栏——需要备份时先自己调 `qing_color_copy_grade` 之外的时间线复制，或让用户确认。
-
-- 【副作用】执行任意 Resolve 操作（沙箱内，无文件/网络/子进程权限）；可能修改工程且**不建检查点**。
-- 【触发时机】脚本 API 有明确能力、但本插件尚未提供对应工具时。优先用现成工具。
-
-| 参数 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `script` | string | 是 | 要执行的 Python 脚本。用 result 变量返回结构化数据。 |
-| `timeout` | integer | 否 | 超时秒数（默认 10，上限 60）。 |
-
-### `qing_official_run_script_unsafe` — 运行脚本（完全系统权限） ⚠️
-
-在**不受限**的 Python 3.14 里执行脚本，除 Resolve API 外还能访问文件系统、网络与子进程。只有当 `qing_official_run_script` 确实做不到时才用（例如需要写本地文件、调用外部程序、或访问网络）。
-
-**这是本插件风险最高的工具**：它能改工程、也能动磁盘上的任意文件，而且绕过本插件的检查点与 Pre-flight 护栏。调用前必须让用户明确知情并同意。
-
-- 【副作用】执行任意 Python：可读写任意文件、访问网络、起子进程、改工程，且**不建检查点**。
-- 【触发时机】沙箱版确实做不到（需要文件系统/网络/子进程），且用户已明确同意承担风险时。
-
-| 参数 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `script` | string | 是 | 要执行的 Python 脚本。用 result 变量返回结构化数据。 |
-| `timeout` | integer | 否 | 超时秒数（默认 10，上限 60）。 |
-
-### `qing_official_scripting_api` — 取脚本 API 存根 🔍
-
-返回最新脚本 API 的 Python 存根（.pyi）。`api` 选三套之一：`DaVinciResolveScript.pyi`（主 API，163 KiB）、`fusion_api.pyi`、`ui_api.pyi`。**省钱三招**：`outline=true` 只要顶层定义清单（类名+一句话说明）；`types=["Timeline","TimelineItem"]` 只要这几个定义；`as_file=true` 写到磁盘只回路径，配合本地 grep 读，不吃上下文。写 `qing_official_run_script` 前想确认签名时用这个或 `qing_official_search_api`。
-
-- 【副作用】只读；会起一个官方 MCP 子进程再关闭。as_file=true 时在磁盘写一个 .pyi 文件。
-- 【触发时机】要确认某个 API 的精确签名/参数默认值，或本地存根与运行版本可能不一致时。
-
-| 参数 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `api` | enum | 否 | 取哪一套存根（默认主 API）。（默认 'DaVinciResolveScript.pyi'） |
-| `types` | string[] | 否 | 只返回这些顶层定义（类 / TypedDict / 别名 / 函数），如 ["Timeline"]。留空返回全部。 |
-| `outline` | boolean | 否 | 只要顶层定义清单与说明，不要存根正文（便宜得多）。（默认 false） |
-| `as_file` | boolean | 否 | 写到磁盘只返回路径（配合本地 grep，最省上下文）。（默认 false） |
-
-### `qing_official_scripting_docs` — 取开发者文档 🔍
-
-返回 Resolve 开发者文档全文或某一节。`document` 选四份之一：`README.md`（37 KiB，脚本 API 指南：数据结构、设置字典、枚举取值）、`DCTLReadme.txt`（DCTL 语法与内置函数）、`FusionTools.md`、`FusionToolReference.md`。`section` 留默认 `"TOC"` 只回目录；给空字符串回全文；给其它值按 Markdown 标题匹配。存根装不下的细节（设置字典的键、枚举取值）都在这里。
-
-- 【副作用】只读；会起一个官方 MCP 子进程再关闭。as_file=true 时在磁盘写文件。
-- 【触发时机】需要设置字典的键名、枚举取值、DCTL 语法这类存根里没有的细节时。
-
-| 参数 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `document` | enum | 否 | 取哪份文档（默认 README.md）。（默认 'README.md'） |
-| `section` | string | 否 | 要返回的章节；"TOC" 只回目录，空字符串回全文，其它值按 Markdown 标题匹配。（默认 'TOC'） |
-| `as_file` | boolean | 否 | 写到磁盘只返回路径（最省上下文）。（默认 false） |
-
-### `qing_official_search_api` — 搜脚本 API 🔍
-
-在脚本 API 存根里按正则搜索，返回匹配的类型、函数、常量与字典字段及其说明。比 `qing_official_scripting_api` 取整份存根便宜得多——**想查一个名字就用这个**。`pattern` 是大小写不敏感的 Python 正则，例如 `marker`、`(Get|Set)Setting`、`GetNodeGraph`。
-
-- 【副作用】只读；会起一个官方 MCP 子进程再关闭。
-- 【触发时机】想知道某个 API 存不存在、叫什么、参数是什么时——先搜，别整份拉。
-
-| 参数 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `pattern` | string | 是 | 大小写不敏感的 Python 正则，如 "marker" 或 "(Get\|Set)Setting"。 |
-| `api` | enum | 否 | 只在这一套存根里搜；留空搜全部三套。 |
-
-### `qing_official_status` — 官方 MCP 状态 🔍
-
-检查 Resolve 是否在运行且可被官方 MCP 访问，返回版本号。比 `qing_resolve_health` 轻：只问官方 MCP 一句，不加载脚本 API、不查工程。诊断「插件连不上但 Resolve 明明开着」时，两个都跑一遍能快速分辨是**脚本 API 通道**坏了还是**官方 MCP 通道**坏了。
-
-- 【副作用】只读；会起一个官方 MCP 子进程再关闭（约 0.1 秒）。
-- 【触发时机】需要快速确认 Resolve 存活、或对比两条通道各自的连通性时。
-
-### `qing_official_tools` — 列出官方 MCP 能力 🔍
-
-列出本机官方 Resolve MCP 提供的**全部工具**及其参数 schema（当前版本 18 个），并报告官方 MCP 是否可用。用来在调用前确认参数名、取值范围与默认值，或在官方 MCP 升级后看看多了什么。注意：本插件的 `qing_official_*` 工具是对这些官方工具的封装；若某个官方工具还没有对应封装，可以用 `qing_official_run_script` 或直接按这里返回的 schema 调官方能力。
-
-- 【副作用】只读；会启动一个官方 MCP 子进程再关闭（约 0.1 秒）。
-- 【触发时机】想确认官方 MCP 可用性、查某个官方工具的确切参数、或排查封装与官方不一致时。
-
-| 参数 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `include_schema` | boolean | 否 | 为 true 时返回每个工具的完整 inputSchema；false 只返回名称与描述。（默认 true） |
-
-### `qing_official_whats_new` — Resolve 更新日志 🔍
-
-返回 DaVinci Resolve 的变更日志条目（新功能与行为变化），用于了解模型训练截止之后引入的能力。`since` 可以给版本号（如 "19.0"）或 ISO 日期（如 "2025-01-25"），只返回这之后的条目。
-
-- 【副作用】只读；会起一个官方 MCP 子进程再关闭。
-- 【触发时机】想确认某个 API 是不是新加的、或排查「文档里有但这个版本没有」时。
-
-| 参数 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `since` | string | 是 | 你已知的最后一个 Resolve 版本号（如 "19.0"）或最后一个 ISO 日期（如 "2025-01-25"）。 |
-
-### `qing_official_write_dctl` — 写 DCTL
-
-编译并写入（或覆盖）MCP LUT 目录里的 .dctl 文件。DCTL 会作为节点 LUT 生效，用 `Graph.SetLUT(nodeIndex, "MCP/name.dctl")` 应用；已挂该 DCTL 的节点会自动更新。**语法参考**：`qing_official_scripting_docs(document="DCTLReadme.txt")`。
-
-- 【副作用】在 MCP LUT 目录写入/覆盖一个 .dctl 文件（编译失败则报错，不写半成品）。
-- 【触发时机】要用代码精确定义一个色彩变换（比 .cube 更省空间、可带逻辑）时。
-
-| 参数 | 类型 | 必填 | 说明 |
-| --- | --- | --- | --- |
-| `path` | string | 是 | 文件名，如 "cool.dctl"。 |
-| `content` | string | 是 | DCTL 源码。 |
+</details>
 

@@ -39,30 +39,33 @@ from .modules.color_tools import register as register_color
 from .modules.fusion_deliver_tools import register as register_fusion_deliver
 from .modules.media_pool_tools import register as register_media_pool
 from .modules.official_tools import register as register_official
+from .modules.preview_bundle_tools import register as register_preview_bundle
+from .modules.resolve21_tools import register as register_resolve21
 from .modules.resolve_tools import register as register_resolve
 from .modules.timeline_tools import register as register_timeline
+from .modules.toolchain_tools import register as register_toolchain
 
 SERVER_NAME = "dsh-davinci-qing"
 
 INSTRUCTIONS = f"""dsh-davinci-qing v{__version__} —— {__slogan__}
 
-这是 DeepSeek Harness 与 DaVinci Resolve Studio（v19/v20/v21+）之间的桥接服务。
-所有工具都以 `qing_` 前缀命名，按能力分成五层：
+这是 DeepSeek Harness 与 DaVinci Resolve Studio（v19/v20/v21.2+）之间的三模桥接服务。
+路由优先级：官方 Resolve MCP（qing_official_*）→ CLI-Anything（qing_toolchain / qing_preview_bundle）→ 原生脚本 API（其余 qing_*）。
 
-1. 环境层：qing_resolve_health / qing_resolve_version / qing_project_overview / qing_open_page
-2. 媒体池层：qing_media_* （递归导入、按机位/日期分箱、元数据、子剪辑）
-3. 时间线层：qing_timeline_* （新建、落片、片段属性、标记、SRT 字幕、轨道状态、批量删除）
-4. 调色层：qing_color_* （节点树、LUT、DRX 预设、跨片段复制、导出当前帧做视觉审片）
-5. 合成与交付层：qing_fusion_* / qing_deliver_*
+分层：
+1. 环境与工程：qing_resolve_health / qing_project_overview / qing_open_page
+2. 官方 MCP（19 个）：qing_official_*（单帧 get_image、缩略图网格、describe_grade、DCTL/LUT、沙箱脚本）
+3. CLI-Anything 工具链（2 个）：qing_toolchain / qing_preview_bundle
+4. 媒体池与 AI：qing_media_*（含 qing_media_ai）
+5. 时间线与精剪：qing_timeline_* / qing_edit_ops / qing_multicam / qing_effects / qing_transcription
+6. 调色与自动调色：qing_color_*（批量一致性检查、LUT/DRX、Auto Color / CDL）
+7. 音频 AI、照片相册、Fusion 与交付：qing_audio_ai / qing_photo_album / qing_dctl_presets / qing_fusion_* / qing_deliver_*
 
 使用约定：
-- 会话开头先调用 qing_resolve_health；失败时按其 hints 逐条排查，不要盲目重试。
-- 任何"批量删改时间线 / 覆盖调色 / 批量改属性"的工具默认先建立检查点
-  （SaveProject + DuplicateTimeline 生成 [Backup_HHMMSS]_原时间线名），
-  备份失败则拒绝执行；调用方可用 allow_without_backup=true 显式承担风险。
-- 工具返回统一为 {{"ok": true, ...}} 或 {{"ok": false, "error": ..., "hint": ...}}；
-  ok=false 时先读 hint，再决定改参数还是改环境。
-- 调色闭环：应用预设 → qing_color_grab_frame 取图审片 → 按建议微调参数 → 再取图对比。
+- 会话开头先调用 qing_resolve_health；失败时按 hints 排查。
+- 任何批量删改或调色覆盖前默认先建检查点（SaveProject + [Backup_HHMMSS]_原时间线名）。
+- 单镜头看图优先 qing_official_get_image；前后对比、缓存与配方用 qing_preview_bundle。
+- 单镜头调色读值优先 qing_official_describe_grade；跨镜头节点结构一致性用 qing_color_inspect_nodes。
 """
 
 
@@ -76,6 +79,9 @@ def build_server() -> Any:
     register_color(server)
     register_fusion_deliver(server)
     register_official(server)
+    register_toolchain(server)
+    register_preview_bundle(server)
+    register_resolve21(server)
     return server
 
 

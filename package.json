@@ -1,9 +1,14 @@
 {
   "name": "dsh-davinci-qing",
-  "version": "1.0.6",
-  "description": "让青青住进你的dsh —— 连接 DeepSeek Harness 与 DaVinci Resolve Studio 的全流程工作流自动化桥梁，从媒体池归档、时间线粗剪到节点树调色与视觉审片，让创作者把时间留给创作。",
+  "version": "2.0.0",
+  "description": "让青青住进你的dsh —— 三模架构（官方 Resolve MCP + CLI-Anything + 原生脚本 API）连接 DeepSeek Harness 与 DaVinci Resolve Studio 21.2，71 个工具把繁琐留给工具，把时间留给创作。",
   "license": "MIT",
   "type": "module",
+  "icon": "./icon.svg",
+  "bin": {
+    "dsh-qing": "./bin/dsh-qing.mjs",
+    "cli-anything-davinci-resolve": "./bin/dsh-qing.mjs"
+  },
   "keywords": [
     "dsh-plugin",
     "deepseek",
@@ -22,7 +27,7 @@
   ],
   "engines": {
     "node": ">=22",
-    "dsh": ">=0.2.1-rc.2 <0.3.0-0"
+    "dsh": ">=0.2.1-rc.2 <0.4.0-0"
   },
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -35,12 +40,15 @@
     "./cordis.patch.yml": "./cordis.patch.yml",
     "./cordis.yml": "./cordis.yml",
     "./package.json": "./package.json",
+    "./SKILL.md": "./SKILL.md",
     "./locale/*.json": "./locale/*.json",
     "./locale/*.yml": "./locale/*.yml",
     "./icon": "./icon.svg"
   },
   "files": [
     "dist",
+    "bin",
+    "agent-harness",
     "lib",
     "locale",
     "src",
@@ -49,6 +57,7 @@
     "cordis.yml",
     "SKILL.md",
     "README.md",
+    "README.en.md",
     "LICENSE",
     "icon.svg",
     "tsconfig.json",
@@ -85,7 +94,7 @@
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": ">=4.0.2 <5.0.0",
-    "@deepseek-ai/dsh-tools": ">=0.1.0 <0.3.0-0"
+    "@deepseek-ai/dsh-tools": ">=0.1.0 <0.4.0-0"
   },
   "peerDependenciesMeta": {
     "@deepseek-ai/cordis": {
@@ -96,6 +105,7 @@
     }
   },
   "dsh": {
+    "manifestVersion": 1,
     "bundle": {
       "patch": "./cordis.patch.yml"
     }

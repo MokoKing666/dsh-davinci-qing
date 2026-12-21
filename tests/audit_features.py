@@ -35,7 +35,6 @@ MODULES = LIB / "modules"
 MODULE_TOOLS: dict[str, list[str]] = {
     "① 跨平台 IPC 连接与自检": [
         "qing_resolve_health",
-        "qing_resolve_version",
         "qing_project_overview",
         "qing_open_page",
     ],
@@ -59,7 +58,21 @@ MODULE_TOOLS: dict[str, list[str]] = {
         "qing_color_set_lut",
         "qing_color_apply_drx",
         "qing_color_copy_grade",
-        "qing_color_grab_frame",
+        "qing_color_auto",
+    ],
+    "⑤b CLI-Anything 工具链与预览包": [
+        "qing_toolchain",
+        "qing_preview_bundle",
+    ],
+    "⑤c Resolve 21.0–21.2 扩展": [
+        "qing_edit_ops",
+        "qing_audio_ai",
+        "qing_transcription",
+        "qing_multicam",
+        "qing_effects",
+        "qing_media_ai",
+        "qing_photo_album",
+        "qing_dctl_presets",
     ],
     "⑥ Fusion 与交付队列": [
         "qing_fusion_add_tool",
@@ -298,10 +311,12 @@ def audit_visual_loop() -> list[str]:
     from lib.server import build_server
 
     server = build_server()
-    result = asyncio.run(server.call_tool("qing_color_grab_frame", {"tag": "audit"}))
-    types = [block.type for block in result.content]
-    if "image" not in types:
-        problems.append(f"视觉审片：grab_frame 没有返回图片内容块 → {types}")
+    result = asyncio.run(server.call_tool("qing_preview_bundle", {"action": "capture", "recipe": "audit", "prefer_native": True}))
+    text = next((b.text for b in result.content if getattr(b, "type", "") == "text"), "")
+    import json
+    payload = json.loads(text) if text else {}
+    if not payload.get("ok") or not payload.get("file_path"):
+        problems.append(f"视觉审片：preview_bundle 没有产出图像路径 → {payload}")
     return problems
 
 

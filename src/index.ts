@@ -21,8 +21,8 @@
  */
 
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
+import { accessSync, existsSync, readFileSync } from 'node:fs';
+import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // ---------------------------------------------------------------------------
@@ -65,15 +65,25 @@ export interface Config {
   env?: Record<string, string>;
   /** 关掉这个开关可以临时禁用全部工具而不卸载插件。 */
   enabled?: boolean;
+  /** 是否自动把单帧/缩略图网格/预览包图像通过 DSH attachments 内联给多模态模型。 */
+  inlinePreviewImages?: boolean;
+  /** 是否允许 CLI-Anything 外部工具升级（ffmpeg_export / batch_render / cli_anything_exec）。 */
+  enableCliEscalation?: boolean;
+  /** 可选：显式指定 ffmpeg 路径。 */
+  ffmpegPath?: string;
+  /** 可选：显式指定 ffprobe 路径。 */
+  ffprobePath?: string;
 }
 
 /** 配置默认值。 */
 export const CONFIG_DEFAULTS: Required<Pick<Config,
-  'toolTimeoutMs' | 'startupTimeoutMs' | 'failOnStartupError' | 'enabled'>> = {
+  'toolTimeoutMs' | 'startupTimeoutMs' | 'failOnStartupError' | 'enabled' | 'inlinePreviewImages' | 'enableCliEscalation'>> = {
   toolTimeoutMs: 180_000,
   startupTimeoutMs: 60_000,
   failOnStartupError: false,
   enabled: true,
+  inlinePreviewImages: true,
+  enableCliEscalation: true,
 };
 
 // ---------------------------------------------------------------------------
@@ -93,6 +103,10 @@ interface ToolSpec {
   };
 }
 
+type ToolOutputBlock =
+  | { type: 'text'; text: string }
+  | { type: 'image'; attachment: unknown };
+
 /** Cordis 工具定义（`ctx.tools.register` 的入参，只取用到的字段）。 */
 interface ToolDefinition {
   name: string;
@@ -100,11 +114,12 @@ interface ToolDefinition {
   parameters: Record<string, unknown>;
   output: {
     schema: Record<string, unknown>;
-    render: (args: unknown, value: unknown) => Array<{ type: 'text'; text: string }>;
+    render: (args: unknown, value: unknown) => ToolOutputBlock[];
   };
   timeoutMs: number;
-  execute: (args: unknown) => Promise<unknown>;
+  execute: (args: unknown, exec?: any) => Promise<unknown>;
   isConcurrencySafe?: (args: unknown) => boolean;
+  presentCall?: (args: unknown) => { card: string; kind: string; title: string };
 }
 
 // ---------------------------------------------------------------------------
@@ -346,12 +361,24 @@ class PythonBridge {
 // Python 解释器探测
 // ---------------------------------------------------------------------------
 
+function pythonCandidateExists(candidate: string): boolean {
+  if (existsSync(candidate)) return true;
+  try {
+    // Microsoft Store Python aliases under WindowsApps are reparse points where
+    // existsSync() can return false even though the executable is accessible.
+    accessSync(candidate);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** 按配置与常见位置找 Python。返回 null 表示没找到。 */
 function resolvePython(configured: string | undefined): string | null {
   if (configured && configured.trim()) {
     const candidate = configured.trim();
     if (candidate.includes('/') || candidate.includes('\\')) {
-      return existsSync(candidate) ? candidate : null;
+      return pythonCandidateExists(candidate) ? candidate : null;
     }
     return candidate; // 交给 PATH
   }
@@ -365,7 +392,7 @@ function resolvePython(configured: string | undefined): string | null {
   ];
   for (const candidate of candidates) {
     if (candidate.includes('/') || candidate.includes('\\')) {
-      if (existsSync(candidate)) return candidate;
+      if (pythonCandidateExists(candidate)) return candidate;
       continue;
     }
     return candidate; // 裸命令名：由 PATH 决定
@@ -417,9 +444,85 @@ export const OUTPUT_SCHEMA: Record<string, unknown> = {
     message: { type: 'string' },
     hint: { type: 'string', description: '中文排查或修正建议。' },
     detail: { description: '工具特定的结构化细节；形状随工具而变，可能是对象、数组或标量。' },
+    file_path: { type: 'string', description: '若工具导出了预览图像或文件，这里给出本地路径。' },
+    imageInContext: { type: 'boolean', description: '是否已将图像通过 DSH attachments 原生内联到模型上下文。' },
+    attachment: { description: 'DSH attachments.saveImage 返回的持久化引用对象（若已内联）。' },
   },
   additionalProperties: true,
 };
+
+const IMAGE_TOOLS = new Set([
+  'qing_official_get_image',
+  'qing_official_get_thumbnails',
+  'qing_preview_bundle',
+]);
+
+const SKILL_PATH = resolve(PACKAGE_ROOT, 'SKILL.md');
+
+function mediaTypeForPath(filePath: string): string {
+  const ext = extname(filePath).toLowerCase();
+  if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg';
+  if (ext === '.webp') return 'image/webp';
+  return 'image/png';
+}
+
+/**
+ * 尝试通过 DSH 0.3.x `attachments.saveImage` + `llm.resolveModelInfo`
+ * 把导出图片原生内联为 ImageBlock；不支持视觉或缺少服务时静默退回纯文本。
+ */
+async function maybeInlinePreviewImage(
+  ctx: any,
+  exec: any,
+  settings: { inlinePreviewImages?: boolean },
+  filePath: unknown,
+): Promise<unknown | null> {
+  if (settings.inlinePreviewImages === false) return null;
+  if (typeof filePath !== 'string' || !filePath || !existsSync(filePath)) return null;
+  const attachments = typeof ctx?.get === 'function' ? ctx.get('attachments') : undefined;
+  if (!attachments || typeof attachments.saveImage !== 'function') return null;
+
+  const llm = typeof ctx?.get === 'function' ? ctx.get('llm') : undefined;
+  if (llm && typeof llm.resolveModelInfo === 'function') {
+    try {
+      const routed = exec?.agent?.session?.requestHeader?.()?.config;
+      const provider = routed?.provider ?? exec?.agent?.options?.provider;
+      const model = routed?.model ?? exec?.agent?.options?.model;
+      if (!provider || !model) return null;
+      const info = await llm.resolveModelInfo(provider, model, exec?.signal);
+      if (!Array.isArray(info?.inputModalities) || !info.inputModalities.includes('image')) {
+        return null;
+      }
+    } catch {
+      return null;
+    }
+  }
+
+  try {
+    const data = readFileSync(filePath);
+    const ref = await attachments.saveImage({
+      data,
+      mediaType: mediaTypeForPath(filePath),
+      name: basename(filePath),
+    });
+    return ref ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function presentCallFor(spec: ToolSpec): (args: unknown) => { card: string; kind: string; title: string } {
+  const kind = spec.annotations?.read_only ? 'read' : (spec.annotations?.destructive ? 'edit' : 'other');
+  const label = spec.annotations?.title || spec.name;
+  return (args: unknown) => {
+    const obj = args && typeof args === 'object' ? (args as Record<string, unknown>) : {};
+    const action = typeof obj.action === 'string' && obj.action ? ` (${obj.action})` : '';
+    return {
+      card: 'generic',
+      kind,
+      title: `${label}${action}`,
+    };
+  };
+}
 
 /** 只读工具可以并发跑；破坏性操作串行，避免同时改一个工程。 */
 function isReadOnly(annotations: ToolSpec['annotations']): boolean {
@@ -492,6 +595,9 @@ export async function apply(ctx: any, config: Config = {}): Promise<void> {
     PYTHONUNBUFFERED: '1',
     PYTHONIOENCODING: 'utf-8',
     PYTHONPATH: PACKAGE_ROOT,
+    QING_ENABLE_CLI_ESCALATION: settings.enableCliEscalation ? '1' : '0',
+    ...(config.ffmpegPath ? { QING_FFMPEG_PATH: config.ffmpegPath } : {}),
+    ...(config.ffprobePath ? { QING_FFPROBE_PATH: config.ffprobePath } : {}),
     ...(config.env ?? {}),
   };
 
@@ -516,19 +622,67 @@ export async function apply(ctx: any, config: Config = {}): Promise<void> {
   // 每一行注册都是一个 effect：插件卸载时工具随之消失。
   const disposers: Array<() => void> = [];
 
+  // 可选：向 DSH skills 注册表注册 SKILL.md
+  const skillsSvc = typeof ctx?.get === 'function' ? ctx.get('skills') : undefined;
+  if (skillsSvc && typeof skillsSvc.register === 'function' && existsSync(SKILL_PATH)) {
+    try {
+      const rawSkill = readFileSync(SKILL_PATH, 'utf8');
+      const body = rawSkill.replace(/^---\r?\n[\s\S]*?\r?\n---\r?\n?/, '');
+      const disposeSkill = skillsSvc.register({
+        name: 'davinci-qing',
+        description: 'Drive DaVinci Resolve Studio (21.0-21.2) via Tri-Mode routing: Official MCP -> CLI-Anything -> Native Scripting API.',
+        whenToUse: 'Use whenever inspecting, editing, grading, transcribing, previewing, or exporting DaVinci Resolve projects or local media.',
+        source: 'bundled',
+        content: body,
+        path: SKILL_PATH,
+        resourceBase: { kind: 'directory', path: PACKAGE_ROOT },
+        invocation: { modelInvocable: true, userInvocable: true },
+      });
+      if (typeof disposeSkill === 'function') disposers.push(disposeSkill);
+    } catch {
+      /* 可选服务异常不阻塞主插件加载 */
+    }
+  }
+
+  // 可选：注入三模路由系统提示（显式 interpolate: false 防止 DSH 0.3.x 模板扫描误伤）
+  if (typeof ctx?.systemPrompt?.section === 'function') {
+    const disposePrompt = ctx.systemPrompt.section({
+      name: 'dsh-davinci-qing',
+      order: 210,
+      interpolate: false,
+      text: [
+        'DaVinci Resolve Studio integration (`dsh-davinci-qing` v2.0.0) uses strict Tri-Mode routing:',
+        '1. Official MCP (`qing_official_*`): prefer for single-frame renders (`qing_official_get_image`), thumbnail grids (`qing_official_get_thumbnails`), single-clip grade/CDL inspection (`qing_official_describe_grade`), DCTL/LUT files, sandboxed scripts, and API docs.',
+        '2. CLI-Anything (`qing_toolchain`, `qing_preview_bundle`): use for FFprobe/FFmpeg preset media ops, batch render dispatch, preview-bundle caching, pixel diffing, and reusable recipes.',
+        '3. Native Resolve Scripting API (all other `qing_*`): use for project/media-pool/timeline/Resolve 21.0-21.2 AI, multicam, effects, photo-album, Fusion, Deliver, and cross-clip node-structure consistency (`qing_color_inspect_nodes`).',
+        'Safety: check `qing_resolve_health` first; destructive edits auto-create SaveProject + `[Backup_HHMMSS]_...` checkpoints; treat 8-bit preview pixel stats as display reference, never broadcast IRE scopes.',
+      ].join('\n'),
+    });
+    if (typeof disposePrompt === 'function') disposers.push(disposePrompt);
+  }
+
   for (const spec of specs) {
+    const wantsImage = IMAGE_TOOLS.has(spec.name);
     const definition: ToolDefinition = {
       name: spec.name,
       description: spec.description,
       parameters: spec.parameters,
       timeoutMs: settings.toolTimeoutMs,
+      presentCall: presentCallFor(spec),
       output: {
         schema: OUTPUT_SCHEMA,
-        render: (_args, value) => [{ type: 'text', text: renderValue(value) }],
+        render: (_args, value) => {
+          const blocks: ToolOutputBlock[] = [{ type: 'text', text: renderValue(value) }];
+          if (value && typeof value === 'object' && (value as Record<string, unknown>).attachment) {
+            blocks.push({ type: 'image', attachment: (value as Record<string, unknown>).attachment });
+          }
+          return blocks;
+        },
       },
-      execute: async (args: unknown) => {
+      execute: async (args: unknown, exec?: any) => {
+        let reply: unknown;
         try {
-          return await bridge.request(
+          reply = await bridge.request(
             'call_tool',
             { name: spec.name, arguments: (args ?? {}) as Record<string, unknown> },
             settings.toolTimeoutMs,
@@ -544,6 +698,19 @@ export async function apply(ctx: any, config: Config = {}): Promise<void> {
               + '若仍失败，重启 DSH 让插件重新拉起 Python 进程。',
           };
         }
+
+        if (wantsImage && reply && typeof reply === 'object') {
+          const rec = reply as Record<string, unknown>;
+          const imgPath = rec.file_path ?? rec.image_path;
+          const attachment = await maybeInlinePreviewImage(ctx, exec, settings, imgPath);
+          if (attachment) {
+            return { ...rec, imageInContext: true, attachment };
+          }
+          if (imgPath) {
+            return { ...rec, imageInContext: false };
+          }
+        }
+        return reply;
       },
     };
 
