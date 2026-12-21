@@ -40,6 +40,7 @@ export const CONFIG_DEFAULTS = {
     enabled: true,
     inlinePreviewImages: true,
     enableCliEscalation: true,
+    enableGuiAutomation: true,
 };
 /** 与 `lib/resolve_bridge.py --serve` 的 stdio 对话。 */
 class PythonBridge {
@@ -472,6 +473,7 @@ export async function apply(ctx, config = {}) {
         PYTHONIOENCODING: 'utf-8',
         PYTHONPATH: PACKAGE_ROOT,
         QING_ENABLE_CLI_ESCALATION: settings.enableCliEscalation ? '1' : '0',
+        QING_ENABLE_GUI_AUTOMATION: settings.enableGuiAutomation ? '1' : '0',
         ...(config.ffmpegPath ? { QING_FFMPEG_PATH: config.ffmpegPath } : {}),
         ...(config.ffprobePath ? { QING_FFPROBE_PATH: config.ffprobePath } : {}),
         ...(config.env ?? {}),
@@ -525,10 +527,10 @@ export async function apply(ctx, config = {}) {
             order: 210,
             interpolate: false,
             text: [
-                'DaVinci Resolve Studio integration (`dsh-davinci-qing` v2.0.0) uses strict Tri-Mode routing:',
-                '1. Official MCP (`qing_official_*`): prefer for single-frame renders (`qing_official_get_image`), thumbnail grids (`qing_official_get_thumbnails`), single-clip grade/CDL inspection (`qing_official_describe_grade`), DCTL/LUT files, sandboxed scripts, and API docs.',
+                'DaVinci Resolve Studio integration (`dsh-davinci-qing` v2.1.0, Resolve 21.2.2) uses strict Tri-Mode routing + Color Node Lab:',
+                '1. Official MCP (`qing_official_*`, 20 tools): prefer for `get_image`, `get_thumbnails`, `describe_grade` (with `layer`), `describe_timeline`, `get_docs` (`SKILLS.md`), DCTL/LUT files (`MCP/name.dctl` hot-reloads in nodes), and sandboxed scripts.',
                 '2. CLI-Anything (`qing_toolchain`, `qing_preview_bundle`): use for FFprobe/FFmpeg preset media ops, batch render dispatch, preview-bundle caching, pixel diffing, and reusable recipes.',
-                '3. Native Resolve Scripting API (all other `qing_*`): use for project/media-pool/timeline/Resolve 21.0-21.2 AI, multicam, effects, photo-album, Fusion, Deliver, and cross-clip node-structure consistency (`qing_color_inspect_nodes`).',
+                '3. Native Resolve Scripting API + Color Node Lab (all other `qing_*`): `qing_color_auto` (Auto Color + native `SetCDL`/`GetCDL`), `qing_color_drx_library` (Path A: DRX skeleton library + safe XML inspection/patching), `qing_color_dctl_node` (Path B: parametric live-updating DCTL shader nodes), `qing_color_gui_nodes` (Path C: opt-in hotkey node creation requiring `confirm_gui=true`), `qing_compound_project` (Resolve 21.2.1-21.2.2 CompoundClip/ProjectLibrary/RemoteRender), and cross-clip audits (`qing_color_inspect_nodes`).',
                 'Safety: check `qing_resolve_health` first; destructive edits auto-create SaveProject + `[Backup_HHMMSS]_...` checkpoints; treat 8-bit preview pixel stats as display reference, never broadcast IRE scopes.',
             ].join('\n'),
         });

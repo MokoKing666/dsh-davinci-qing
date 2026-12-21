@@ -81,27 +81,34 @@ def register(server: Any) -> None:
     @qing_tool(
         server,
         name="qing_color_auto",
-        title="Auto Color 与原生 CDL（21.2）",
+        title="Auto Color 与原生节点 CDL（21.2+）",
         summary=(
-            "调用 DaVinci Resolve 21.2 新增的 Auto Color 与节点原生 CDL 读取能力："
-            "`apply` / `set_enabled` / `get_enabled` / `clear` / `get_cdl`。"
+            "调用 DaVinci Resolve 21.2+ 的 Auto Color 与**原生逐节点 CDL 数值调色**："
+            "`apply` / `set_enabled` / `get_enabled` / `clear` / `get_cdl` / `set_cdl` / `batch_set_cdl` / `reset_cdl`。"
+            "`set_cdl` 使用官方 `CDL` TypedDict（1 基 `NodeIndex` 整数、空格分隔的 `Slope`/`Offset`/`Power` 字符串、"
+            "浮点 `Saturation`），直接改写对应节点的 Lift/Gamma/Gain/Sat 数学等效值（非烘焙 LUT）。"
             "写入动作前自动执行工程保存与时间线检查点备份。"
         ),
         side_effect=SideEffect(
-            effect="get_enabled / get_cdl 只读；apply / set_enabled / clear 会修改目标片段调色并先建立检查点备份。",
-            when="批量做 Auto Color 预平衡或直接读取节点 ASC CDL 时。",
+            effect="get_enabled / get_cdl 只读；apply / set_enabled / clear / set_cdl / batch_set_cdl / reset_cdl 会修改片段调色并先建立检查点备份。",
+            when="批量做 Auto Color 预平衡、读取或独立微调某颗节点的 ASC CDL 数值时。",
         ),
         read_only=False,
         idempotent=False,
     )
     def qing_color_auto(
         action: Annotated[
-            Literal["apply", "set_enabled", "get_enabled", "clear", "get_cdl"],
+            Literal["apply", "set_enabled", "get_enabled", "clear", "get_cdl", "set_cdl", "batch_set_cdl", "reset_cdl"],
             Field(description="操作类型。"),
         ] = "get_enabled",
         item_index: Annotated[int, Field(description="视频轨片段序号（0 基）。", ge=0)] = 0,
+        item_indices: Annotated[list[int] | None, Field(description="batch_set_cdl 的视频片段序号列表（0 基）。")] = None,
         track_index: Annotated[int, Field(description="视频轨号（1 基）。", ge=1)] = 1,
-        node_index: Annotated[int, Field(description="get_cdl 的节点序号（1 基）。", ge=1)] = 1,
+        node_index: Annotated[int, Field(description="get_cdl / set_cdl / reset_cdl 的节点序号（1 基）。", ge=1)] = 1,
+        slope: Annotated[str | None, Field(description="RGB Slope 空格分隔字符串，如 '1.05 1.0 0.95'。")] = None,
+        offset: Annotated[str | None, Field(description="RGB Offset 空格分隔字符串，如 '0.0 0.0 0.0'。")] = None,
+        power: Annotated[str | None, Field(description="RGB Power 空格分隔字符串，如 '1.0 1.0 1.0'。")] = None,
+        saturation: Annotated[float | None, Field(description="饱和度浮点数，如 1.0。")] = None,
         enabled: Annotated[bool, Field(description="set_enabled 的开关值。")] = True,
         timeline_name: Annotated[str | None, Field(description="时间线名称；留空为当前时间线。")] = None,
         allow_without_backup: Annotated[bool, Field(description="跳过备份直接写入。")] = False,
@@ -111,11 +118,34 @@ def register(server: Any) -> None:
         timeline = _timeline_of(project, timeline_name)
         item = find_item_by_index(timeline, item_index, track_type="video")
 
+        def _build_cdl_payload(idx: int) -> dict[str, Any]:
+            if action == "reset_cdl":
+                return {
+                    "NodeIndex": int(idx),
+                    "Slope": "1.0 1.0 1.0",
+                    "Offset": "0.0 0.0 0.0",
+                    "Power": "1.0 1.0 1.0",
+                    "Saturation": 1.0,
+                }
+            cdl: dict[str, Any] = {"NodeIndex": int(idx)}
+            if slope is not None:
+                cdl["Slope"] = str(slope).strip()
+            if offset is not None:
+                cdl["Offset"] = str(offset).strip()
+            if power is not None:
+                cdl["Power"] = str(power).strip()
+            if saturation is not None:
+                cdl["Saturation"] = float(saturation)
+            return cdl
+
         if action == "get_enabled":
             fn = _require_method(item, "GetAutoColorEnabled", min_version="21.2")
             return ok({"action": action, "item_index": item_index, "enabled": fn()})
 
         if action == "get_cdl":
+            item_getter = getattr(item, "GetCDL", None)
+            if callable(item_getter):
+                return ok({"action": action, "item_index": item_index, "node_index": node_index, "cdl": item_getter(node_index)})
             graph = _graph_of(item)
             fn = _require_method(graph, "GetCDL", min_version="21.2")
             return ok({"action": action, "item_index": item_index, "node_index": node_index, "cdl": fn(node_index)})
@@ -126,6 +156,33 @@ def register(server: Any) -> None:
             reason=f"color_auto:{action}",
             allow_without_backup=allow_without_backup,
         )
+        if action in {"set_cdl", "reset_cdl"}:
+            cdl = _build_cdl_payload(node_index)
+            previous_cdl = None
+            try:
+                getter = getattr(item, "GetCDL", None) or getattr(_graph_of(item), "GetCDL", None)
+                if callable(getter):
+                    previous_cdl = getter(node_index)
+            except Exception:  # noqa: BLE001
+                pass
+            ok_flag = bool(_require_method(item, "SetCDL", min_version="19.0")(cdl))
+            if not ok_flag:
+                raise ApiFailureError(f"SetCDL 返回 False。", detail={"cdl": cdl})
+            record_mutation(f"color_auto_{action}", {"item_index": item_index, "cdl": cdl, "backup": checkpoint.backup_name})
+            return ok({"action": action, "item_index": item_index, "node_index": node_index, "cdl": cdl, "previous_cdl": previous_cdl, "checkpoint": checkpoint.as_dict()})
+
+        if action == "batch_set_cdl":
+            targets = _safe_items(timeline, "video", track_index, item_indices)
+            if not targets:
+                raise PreflightError("batch_set_cdl 没有找到目标视频片段。")
+            cdl = _build_cdl_payload(node_index)
+            updated = 0
+            for t_item in targets:
+                if _require_method(t_item, "SetCDL", min_version="19.0")(cdl):
+                    updated += 1
+            record_mutation("color_auto_batch_set_cdl", {"count": updated, "cdl": cdl, "backup": checkpoint.backup_name})
+            return ok({"action": action, "updated": updated, "total": len(targets), "cdl": cdl, "checkpoint": checkpoint.as_dict()})
+
         if action == "apply":
             ok_flag = bool(_require_method(item, "ApplyAutoColor", min_version="21.2")())
         elif action == "set_enabled":
@@ -734,6 +791,145 @@ def register(server: Any) -> None:
             return ok({"preset_name": preset_name, "status": status})
 
         return ok({"status": _require_method(project, "GetRenderWithQuickExportStatus", min_version="21.1")()})
+
+    # 10. qing_compound_project (Resolve 21.2.1–21.2.2) ----------------------
+    @qing_tool(
+        server,
+        name="qing_compound_project",
+        title="复合片段、项目库与远程渲染（21.2.1–21.2.2）",
+        summary=(
+            "覆盖 Resolve 21.2.1–21.2.2 新增 API：`project_library_current` / `project_library_list` / `project_library_switch`"
+            "（替代已废弃的 Database API）、`compound_inspect` / `compound_open` / `compound_delete_gaps` / `decompose_in_place`、"
+            "`trim_item`（`SetStart`/`SetEnd`，支持调整非媒体片段）、`rename_folder`、"
+            "`lookup_timeline` / `lookup_items`（UniqueId 检索），以及远程渲染工作站 `remote_workstations` / "
+            "`get_job_workstation` / `set_job_workstation`。"
+        ),
+        side_effect=SideEffect(
+            effect="查询类只读；切换项目库、分解/编辑复合片段、裁切起止帧、改文件夹名或指派渲染节点会改变工程状态。",
+            when="管理 CompoundClip 内部结构、按 ID 精准定位片段（搭配 describe_timeline）、切换项目库或调度远程渲染时。",
+        ),
+        read_only=False,
+        idempotent=False,
+    )
+    def qing_compound_project(
+        action: Annotated[
+            Literal[
+                "project_library_current",
+                "project_library_list",
+                "project_library_switch",
+                "compound_inspect",
+                "compound_open",
+                "compound_delete_gaps",
+                "decompose_in_place",
+                "trim_item",
+                "rename_folder",
+                "lookup_timeline",
+                "lookup_items",
+                "remote_workstations",
+                "get_job_workstation",
+                "set_job_workstation",
+            ],
+            Field(description="操作类型。"),
+        ] = "project_library_current",
+        library_info: Annotated[dict[str, Any] | None, Field(description="project_library_switch 的 ProjectLibraryInfo 字典。")] = None,
+        item_index: Annotated[int, Field(description="视频片段序号（0 基）。", ge=0)] = 0,
+        start_frame: Annotated[float | None, Field(description="trim_item 新起始帧。")] = None,
+        end_frame: Annotated[float | None, Field(description="trim_item 新结束帧。")] = None,
+        decompose_linked: Annotated[bool, Field(description="decompose_in_place 是否分解链接项。")] = False,
+        folder_name: Annotated[str | None, Field(description="rename_folder 原文件夹名（留空取当前文件夹）。")] = None,
+        new_name: Annotated[str | None, Field(description="rename_folder 新名称。")] = None,
+        unique_id: Annotated[str | None, Field(description="lookup_timeline 的时间线唯一 ID。")] = None,
+        unique_ids: Annotated[list[str] | None, Field(description="lookup_items 的 TimelineItem 唯一 ID 列表。")] = None,
+        job_id: Annotated[str | None, Field(description="远程渲染任务 ID。")] = None,
+        hostname: Annotated[str | None, Field(description="set_job_workstation 目标工作站主机名。")] = None,
+        timeline_name: Annotated[str | None, Field(description="时间线名称；留空为当前时间线。")] = None,
+        allow_without_backup: Annotated[bool, Field(description="跳过备份直接写入。")] = False,
+    ) -> dict[str, Any]:
+        sess = session()
+        pm = sess.resolve.GetProjectManager()
+
+        if action == "project_library_current":
+            return ok({"library": _require_method(pm, "GetCurrentProjectLibrary", min_version="21.2.1")()})
+        if action == "project_library_list":
+            return ok({"libraries": _require_method(pm, "GetProjectLibraryList", min_version="21.2.1")()})
+        if action == "project_library_switch":
+            if not library_info:
+                raise PreflightError("project_library_switch 需要传入 library_info。")
+            return ok({"switched": bool(_require_method(pm, "SetCurrentProjectLibrary", min_version="21.2.1")(library_info))})
+
+        project = sess.project()
+        if action == "remote_workstations":
+            return ok({"workstations": _require_method(project, "GetRemoteRenderingWorkstations", min_version="21.2.1")()})
+        if action == "get_job_workstation":
+            if not job_id:
+                raise PreflightError("get_job_workstation 需要传入 job_id。")
+            return ok({"job_id": job_id, "workstation": _require_method(project, "GetRenderJobRemoteWorkstation", min_version="21.2.1")(job_id)})
+        if action == "set_job_workstation":
+            if not job_id or not hostname:
+                raise PreflightError("set_job_workstation 需要同时传入 job_id 与 hostname。")
+            return ok({"success": bool(_require_method(project, "SetRenderJobRemoteWorkstation", min_version="21.2.1")(job_id, hostname)), "job_id": job_id, "hostname": hostname})
+        if action == "lookup_timeline":
+            if not unique_id:
+                raise PreflightError("lookup_timeline 需要传入 unique_id。")
+            tl = _require_method(project, "GetTimelineFromUniqueId", min_version="21.2.1")(unique_id)
+            return ok({"found": tl is not None, "name": getattr(tl, "GetName", lambda: None)() if tl else None})
+        if action == "rename_folder":
+            if not new_name:
+                raise PreflightError("rename_folder 需要传入 new_name。")
+            pool = project.GetMediaPool()
+            target_folder = pool.GetCurrentFolder()
+            if folder_name:
+                root = pool.GetRootFolder()
+                for sub in (root.GetSubFolderList() or []):
+                    if getattr(sub, "GetName", lambda: "")() == folder_name:
+                        target_folder = sub
+                        break
+            return ok({"success": bool(_require_method(target_folder, "SetName", min_version="21.2.1")(new_name)), "new_name": new_name})
+
+        timeline = _timeline_of(project, timeline_name)
+        if action == "lookup_items":
+            if not unique_ids:
+                raise PreflightError("lookup_items 需要传入 unique_ids。")
+            found_items = _require_method(timeline, "GetItemsByUniqueIds", min_version="21.2.1")(unique_ids) or []
+            return ok({"count": len([x for x in found_items if x is not None]), "names": [getattr(x, "GetName", lambda: None)() if x else None for x in found_items]})
+
+        item = find_item_by_index(timeline, item_index, track_type="video")
+        if action == "compound_inspect":
+            cc = _require_method(item, "GetCompoundClip", min_version="21.2.2")()
+            if cc is None:
+                return ok({"is_compound": False, "item_index": item_index})
+            return ok({
+                "is_compound": True,
+                "name": getattr(cc, "GetName", lambda: None)(),
+                "start_frame": getattr(cc, "GetStartFrame", lambda: None)(),
+                "end_frame": getattr(cc, "GetEndFrame", lambda: None)(),
+                "tracks": {t: cc.GetTrackCount(t) for t in ("video", "audio", "subtitle")},
+            })
+        if action == "compound_open":
+            cc = _require_method(item, "GetCompoundClip", min_version="21.2.2")()
+            if cc is None:
+                raise PreflightError("目标片段不是复合片段。")
+            return ok({"opened": bool(_require_method(cc, "OpenInTimeline", min_version="21.2.2")())})
+
+        checkpoint = resolve_checkpoint(project, timeline, reason=f"compound_project:{action}", allow_without_backup=allow_without_backup)
+        if action == "compound_delete_gaps":
+            cc = _require_method(item, "GetCompoundClip", min_version="21.2.2")()
+            if cc is None:
+                raise PreflightError("目标片段不是复合片段。")
+            _require_method(cc, "OpenInTimeline", min_version="21.2.2")()
+            res = bool(_require_method(cc, "DeleteGaps", min_version="21.2.2")())
+        elif action == "decompose_in_place":
+            res = bool(_require_method(item, "DecomposeInPlace", min_version="21.2.1")(decompose_linked))
+        else:  # trim_item
+            res = True
+            if start_frame is not None:
+                res = res and bool(_require_method(item, "SetStart", min_version="21.2.1")(float(start_frame)))
+            if end_frame is not None:
+                res = res and bool(_require_method(item, "SetEnd", min_version="21.2.1")(float(end_frame)))
+        if not res:
+            raise ApiFailureError(f"compound_project.{action} 返回 False。")
+        record_mutation(f"compound_project_{action}", {"item_index": item_index, "backup": checkpoint.backup_name})
+        return ok({"action": action, "success": True, "checkpoint": checkpoint.as_dict()})
 
 
 __all__ = ["register"]

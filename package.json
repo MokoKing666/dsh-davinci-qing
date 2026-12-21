@@ -1,7 +1,7 @@
 {
   "name": "dsh-davinci-qing",
-  "version": "2.0.0",
-  "description": "让青青住进你的dsh —— 三模架构（官方 Resolve MCP + CLI-Anything + 原生脚本 API）连接 DeepSeek Harness 与 DaVinci Resolve Studio 21.2，71 个工具把繁琐留给工具，把时间留给创作。",
+  "version": "2.1.0",
+  "description": "让青青住进你的dsh —— 三模架构 + Color Node Lab（官方 Resolve MCP 21.2.2 + CLI-Anything + 原生脚本 API）连接 DeepSeek Harness 与 DaVinci Resolve Studio 21.2.2，76 个工具把选择权与时间还给创作者。",
   "license": "MIT",
   "type": "module",
   "icon": "./icon.svg",

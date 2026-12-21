@@ -141,6 +141,7 @@ def _build_registry(use_mcp_sdk: bool = True) -> tuple[_CollectingServer, Any | 
     collector = _CollectingServer(mcp_server)
 
     try:
+        from lib.modules.color_node_lab_tools import register as register_color_node_lab
         from lib.modules.color_tools import register as register_color
         from lib.modules.fusion_deliver_tools import register as register_fusion_deliver
         from lib.modules.media_pool_tools import register as register_media_pool
@@ -159,6 +160,7 @@ def _build_registry(use_mcp_sdk: bool = True) -> tuple[_CollectingServer, Any | 
     register_media_pool(collector)
     register_timeline(collector)
     register_color(collector)
+    register_color_node_lab(collector)
     register_fusion_deliver(collector)
     register_official(collector)
     register_toolchain(collector)

@@ -59,6 +59,9 @@ MODULE_TOOLS: dict[str, list[str]] = {
         "qing_color_apply_drx",
         "qing_color_copy_grade",
         "qing_color_auto",
+        "qing_color_drx_library",
+        "qing_color_dctl_node",
+        "qing_color_gui_nodes",
     ],
     "⑤b CLI-Anything 工具链与预览包": [
         "qing_toolchain",
@@ -73,6 +76,7 @@ MODULE_TOOLS: dict[str, list[str]] = {
         "qing_media_ai",
         "qing_photo_album",
         "qing_dctl_presets",
+        "qing_compound_project",
     ],
     "⑥ Fusion 与交付队列": [
         "qing_fusion_add_tool",
@@ -99,6 +103,7 @@ MODULE_TOOLS: dict[str, list[str]] = {
         "qing_official_list_extras",
         "qing_official_install_extras",
         "qing_official_describe_grade",
+        "qing_official_describe_timeline",
         "qing_official_get_image",
         "qing_official_get_thumbnails",
     ],

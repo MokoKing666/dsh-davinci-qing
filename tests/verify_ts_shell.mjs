@@ -74,7 +74,12 @@ await mod.apply(ctx, { env: { QING_DAVINCI_FAKE: '1' }, startupTimeoutMs: 60000 
 
 console.log('注册工具数:', registered.size);
 console.log('日志:', logs.map((l) => l.join(': ')).join(' | '));
-assert.equal(registered.size, 71, `期望 71 个工具，实际 ${registered.size}`);
+assert.equal(registered.size, 76, `期望 76 个工具，实际 ${registered.size}`);
+assert.equal(registered.has('qing_color_drx_library'), true);
+assert.equal(registered.has('qing_color_dctl_node'), true);
+assert.equal(registered.has('qing_color_gui_nodes'), true);
+assert.equal(registered.has('qing_compound_project'), true);
+assert.equal(registered.has('qing_official_describe_timeline'), true);
 assert.equal(promptSections.length, 1, '应注册 1 个 systemPrompt section');
 assert.equal(promptSections[0].interpolate, false, 'systemPrompt section 必须设 interpolate: false');
 assert.equal(typeof promptSections[0].text, 'string', 'systemPrompt section 必须使用 text 字段');
@@ -123,4 +128,4 @@ for (const dispose of effects) {
 await new Promise((r) => setTimeout(r, 800));
 assert.equal(registered.size, 0);
 
-console.log('\n✅ Cordis TS 壳 v2.0.0 验证通过（含 DSH 0.3.x ImageBlock / skills / systemPrompt）');
+console.log('\n✅ Cordis TS 壳 v2.1.0 验证通过（含 DSH 0.3.x ImageBlock / skills / systemPrompt / Color Node Lab）');

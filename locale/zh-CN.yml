@@ -7,10 +7,9 @@
 meta:
   title: 快乐青青
   description: >-
-    三模架构（官方 Resolve MCP + CLI-Anything + 原生脚本 API）连接 DeepSeek Harness
-    与 DaVinci Resolve Studio 21.2：71 个工具覆盖环境自检、媒体归档、时间线精剪、
-    调色节点与 Auto Color/CDL、音频 AI、转写字幕、多机位、照片相册、Fusion 与
-    Deliver 渲染队列，并支持原生图像内联审片与预览包对比。
+    三模架构 + Color Node Lab（官方 Resolve MCP 21.2.2 + CLI-Anything + 原生脚本 API）：
+    76 个工具覆盖 SetCDL 逐节点调色、DRX 骨架库、参数化 DCTL 着色器节点、
+    可选调色页热键建节点、CompoundClip/项目库/远程渲染、ImageBlock 审片与四重安全护栏。
   detail: docs/DETAIL.md
 
 config:
@@ -35,6 +34,9 @@ config:
   enableCliEscalation:
     label: 启用 CLI-Anything 外部工具链
     description: 允许白名单化的 FFmpeg 转码、批量渲染投递与 cli-anything-davinci-resolve 子命令。
+  enableGuiAutomation:
+    label: 启用调色页 GUI 热键建节点宏
+    description: 允许 qing_color_gui_nodes 在显式 confirm_gui=true 且前台为 Resolve 时发送 Alt+S/P/L 等建节点快捷键。
   ffmpegPath:
     label: FFmpeg 路径
     description: 留空则从 PATH 自动探测。
@@ -101,11 +103,16 @@ tools:
   qing_official_list_extras: "列出 Extras 包"
   qing_official_install_extras: "下载安装 Extras 包"
   qing_official_describe_grade: "读调色实际内容"
+  qing_official_describe_timeline: "描述时间线紧凑结构（21.2.2）"
   qing_official_get_image: "渲染单帧画面"
   qing_official_get_thumbnails: "渲染缩略图网格"
   qing_toolchain: "本机工具链与安全批处理"
   qing_preview_bundle: "预览包缓存、像素对比与配方"
-  qing_color_auto: "Auto Color 与原生 CDL（21.2）"
+  qing_color_auto: "Auto Color 与原生节点 CDL（21.2+）"
+  qing_color_drx_library: "DRX 节点骨架库与 XML 检查（A 路线）"
+  qing_color_dctl_node: "参数化 DCTL 着色器节点（B 路线）"
+  qing_color_gui_nodes: "调色页热键建节点宏（C 路线 · 显式确认）"
+  qing_compound_project: "复合片段、项目库与远程渲染（21.2.1–21.2.2）"
   qing_edit_ops: "时间线精剪操作（21.1–21.1.2）"
   qing_audio_ai: "音频 AI 与响度处理（21.0–21.1.2）"
   qing_transcription: "音频转写与自动字幕（21.0–21.1.2）"

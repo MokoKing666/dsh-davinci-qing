@@ -287,6 +287,22 @@ class _ProjectManager:
         return {"DbType": "Disk", "DbName": "Local Database"}
 
 
+    # -- Resolve 21.2.1 ProjectLibrary stubs --
+    def GetCurrentProjectLibrary(self) -> dict[str, Any]:
+        return getattr(self, "_current_library", {"name": "Local Database", "type": "disk"})
+
+    def GetProjectLibraryList(self) -> list[dict[str, Any]]:
+        return [
+            {"name": "Local Database", "type": "disk"},
+            {"name": "Sim Network Library", "type": "network"},
+        ]
+
+    def SetCurrentProjectLibrary(self, projectLibraryInfo: dict[str, Any]) -> bool:
+        self._current_library = dict(projectLibraryInfo)
+        return True
+
+
+
 # ---------------------------------------------------------------------------
 # 工程
 # ---------------------------------------------------------------------------
@@ -575,6 +591,31 @@ class _Project:
 
     def RenderPhotosWithQuickExport(self, quickExportPresetName: str, presetInfo: dict[str, Any] | None = None) -> dict[str, Any]:
         return {"JobStatus": "Complete", "CompletionPercentage": 100, "Preset": quickExportPresetName}
+
+
+    # -- Resolve 21.2.1–21.2.2 project stubs --
+    def RefreshLUTList(self) -> bool:
+        return True
+
+    def GetRemoteRenderingWorkstations(self) -> list[str]:
+        return ["sim-node-01"]
+
+    def GetRenderJobRemoteWorkstation(self, jobId: str) -> str:
+        return getattr(self, "_remote_jobs", {}).get(str(jobId), "")
+
+    def SetRenderJobRemoteWorkstation(self, jobId: str, hostname: str) -> bool:
+        store = dict(getattr(self, "_remote_jobs", {}))
+        store[str(jobId)] = str(hostname)
+        self._remote_jobs = store
+        return True
+
+    def GetTimelineFromUniqueId(self, uniqueId: str) -> Any:
+        for i in range(1, int(self.GetTimelineCount() or 0) + 1):
+            tl = self.GetTimelineByIndex(i)
+            if tl is not None and getattr(tl, "GetUniqueId", lambda: "")() == uniqueId:
+                return tl
+        return None
+
 
 # ---------------------------------------------------------------------------
 # 静帧 / 缩略图生成（用 Pillow，失败时退化为最小 PNG）
@@ -874,6 +915,10 @@ class _Folder:
         yield self
         for sub in self._subfolders:
             yield from sub._walk()
+
+    def SetName(self, name: str) -> bool:
+        self._name = str(name)
+        return True
 
 
 class _MediaPoolItem:
@@ -1393,6 +1438,20 @@ class _Timeline:
         return list(self.GetItemListInTrack("video", 1) or [])[:2]
 
 
+    # -- Resolve 21.2.1 Timeline.GetItemsByUniqueIds stub --
+    def GetItemsByUniqueIds(self, uniqueIds: list[str]) -> list[Any]:
+        wanted = set(uniqueIds or [])
+        out: list[Any] = []
+        for t in ("video", "audio", "subtitle"):
+            for ti in range(1, int(self.GetTrackCount(t) or 0) + 1):
+                for item in self.GetItemListInTrack(t, ti) or []:
+                    uid = getattr(item, "GetUniqueId", lambda: "")()
+                    if uid in wanted:
+                        out.append(item)
+        return out
+
+
+
 class _TimelineItem:
     def __init__(
         self,
@@ -1648,6 +1707,47 @@ class _TimelineItem:
 
     def FlattenMulticam(self, gradeOption: int = 0) -> bool:
         return True
+
+
+    # -- Resolve 21.2.2 CDL / CompoundClip / Trim stubs --
+    def SetCDL(self, cdl: dict[str, Any]) -> bool:
+        store = dict(getattr(self, "_cdls", {}))
+        idx = int(cdl.get("NodeIndex", 1))
+        merged = {
+            "NodeIndex": idx,
+            "Slope": str(cdl.get("Slope", "1.0 1.0 1.0")),
+            "Offset": str(cdl.get("Offset", "0.0 0.0 0.0")),
+            "Power": str(cdl.get("Power", "1.0 1.0 1.0")),
+            "Saturation": float(cdl.get("Saturation", 1.0)),
+        }
+        store[idx] = merged
+        self._cdls = store
+        return True
+
+    def GetCDL(self, nodeIndex: int) -> dict[str, Any]:
+        store = getattr(self, "_cdls", {})
+        return dict(store.get(int(nodeIndex), {
+            "NodeIndex": int(nodeIndex),
+            "Slope": "1.0 1.0 1.0",
+            "Offset": "0.0 0.0 0.0",
+            "Power": "1.0 1.0 1.0",
+            "Saturation": 1.0,
+        }))
+
+    def GetCompoundClip(self) -> Any:
+        return getattr(self, "_compound_clip", None)
+
+    def DecomposeInPlace(self, decomposeLinkedItems: bool = False) -> bool:
+        return True
+
+    def SetStart(self, startFrame: float, subframePrecision: bool = False, updateLinkedItems: bool = True) -> bool:
+        self._start = int(round(startFrame))
+        return True
+
+    def SetEnd(self, endFrame: float, subframePrecision: bool = False, updateLinkedItems: bool = True) -> bool:
+        self._end = int(round(endFrame))
+        return True
+
 
 
 class _Graph:

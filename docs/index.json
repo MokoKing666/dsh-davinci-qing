@@ -26,8 +26,8 @@
         "zh": "快乐青青（DaVinci Resolve）"
       },
       "description": {
-        "en": "Tri-Mode bridge (Official Resolve MCP + CLI-Anything + Native Scripting API) connecting DeepSeek Harness to DaVinci Resolve Studio 21.2 (71 tools): Auto Color/CDL, precision edit ops, audio AI, transcription & subtitles, multicam, photo albums, preview-bundle diffing, FFmpeg/FFprobe toolchain, native ImageBlock previews, and 4-gate safety checkpoints.",
-        "zh": "三模架构（官方 Resolve MCP + CLI-Anything + 原生脚本 API）连接 DeepSeek Harness 与 DaVinci Resolve Studio 21.2（71 个工具）：Auto Color/CDL、精剪操作、音频 AI、转写字幕、多机位、照片相册、预览包对比、FFmpeg/FFprobe 安全工具链、原生 ImageBlock 审片与四重安全护栏。"
+        "en": "Tri-Mode + Color Node Lab bridge (Official Resolve MCP 21.2.2 + CLI-Anything + Native API) connecting DeepSeek Harness to DaVinci Resolve Studio 21.2.2 (76 tools): per-node SetCDL, DRX skeleton library, live-updating parametric DCTL nodes, opt-in GUI node hotkey builder, CompoundClip/ProjectLibrary/RemoteRender, ImageBlock previews, and 4-gate safety.",
+        "zh": "三模架构 + Color Node Lab（官方 Resolve MCP 21.2.2 + CLI-Anything + 原生脚本 API）连接 DeepSeek Harness 与 DaVinci Resolve Studio 21.2.2（76 个工具）：SetCDL 逐节点调色、DRX 骨架库、参数化 DCTL 着色器节点、可选调色页热键建节点、CompoundClip/项目库/远程渲染、ImageBlock 审片与四重安全护栏。"
       },
       "icon": "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSIzNiIgaGVpZ2h0PSIzNiIgdmlld0JveD0iMCAwIDM2IDM2IiByb2xlPSJpbWciIGFyaWEtbGFiZWw9IkRhVmluY2kgUmVzb2x2ZSDosIPoibLlnIbnm5jkuI7pnZLpnZLoibLnjq8iPgogIDxkZWZzPgogICAgPGxpbmVhckdyYWRpZW50IGlkPSJxaW5nR3JhZCIgeDE9IjAiIHkxPSIwIiB4Mj0iMSIgeTI9IjEiPgogICAgICA8c3RvcCBvZmZzZXQ9IjAlIiBzdG9wLWNvbG9yPSIjNGZkMWM1Ii8+CiAgICAgIDxzdG9wIG9mZnNldD0iNTUlIiBzdG9wLWNvbG9yPSIjMmY5ZmQ4Ii8+CiAgICAgIDxzdG9wIG9mZnNldD0iMTAwJSIgc3RvcC1jb2xvcj0iIzFmNmZiMiIvPgogICAgPC9saW5lYXJHcmFkaWVudD4KICA8L2RlZnM+CiAgPHJlY3QgeD0iMSIgeT0iMSIgd2lkdGg9IjM0IiBoZWlnaHQ9IjM0IiByeD0iOSIgZmlsbD0iIzBmMWIyNiIvPgogIDwhLS0g5LiJ5p2h6Imy6L2u5byn57q/77yabGlmdCAvIGdhbW1hIC8gZ2FpbiAtLT4KICA8cGF0aCBkPSJNMTggNi41YTExLjUgMTEuNSAwIDAgMSAwIDIzIiBmaWxsPSJub25lIiBzdHJva2U9IiM0ZmQxYzUiIHN0cm9rZS13aWR0aD0iMi42IiBzdHJva2UtbGluZWNhcD0icm91bmQiLz4KICA8cGF0aCBkPSJNMTggMjkuNWExMS41IDExLjUgMCAwIDEgMC0yMyIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZTBhNDU4IiBzdHJva2Utd2lkdGg9IjIuNiIgc3Ryb2tlLWxpbmVjYXA9InJvdW5kIi8+CiAgPCEtLSDkuK3lpK4i6IqC54K5IuaWueahhiAtLT4KICA8cmVjdCB4PSIxMy40IiB5PSIxMy40IiB3aWR0aD0iOS4yIiBoZWlnaHQ9IjkuMiIgcng9IjIuNCIgZmlsbD0ibm9uZSIgc3Ryb2tlPSJ1cmwoI3FpbmdHcmFkKSIgc3Ryb2tlLXdpZHRoPSIyLjQiLz4KICA8IS0tIOS4reW/g+S6rueCue+8mumdkumdkiAtLT4KICA8Y2lyY2xlIGN4PSIxOCIgY3k9IjE4IiByPSIxLjkiIGZpbGw9IiM5ZmY1ZTYiLz4KICA8IS0tIOaXtumXtOe6v+WfuuWHhue6vyAtLT4KICA8cGF0aCBkPSJNNy41IDMxLjJoMjEiIHN0cm9rZT0iIzNkNWE3MCIgc3Ryb2tlLXdpZHRoPSIxLjYiIHN0cm9rZS1saW5lY2FwPSJyb3VuZCIvPgo8L3N2Zz4K",
       "homepage": "https://github.com/MokoKing666/dsh-davinci-qing#readme",
@@ -51,6 +51,18 @@
         ]
       },
       "versions": [
+        {
+          "version": "2.1.0",
+          "publishTimestamp": 1797835478,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/MokoKing666/dsh-davinci-qing",
+            "commit": "0000000000000000000000000000000000000000"
+          },
+          "engines": {
+            "dsh": ">=0.2.1-rc.2 <0.4.0-0"
+          }
+        },
         {
           "version": "2.0.0",
           "publishTimestamp": 1797831578,

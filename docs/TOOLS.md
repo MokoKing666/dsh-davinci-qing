@@ -1,8 +1,8 @@
-# dsh-davinci-qing 工具目录（v2.0.0）
+# dsh-davinci-qing 工具目录（v2.1.0）
 
 > 让青青住进你的dsh
 
-共 **71** 个 MCP 工具。本文档由 `export_schema.py` 自动生成，请勿手工编辑；参数表与 JSON Schema 同源。
+共 **76** 个 MCP 工具。本文档由 `export_schema.py` 自动生成，请勿手工编辑；参数表与 JSON Schema 同源。
 
 图例：🔍 只读 · ⚠️ 破坏性（会改动工程内容） · 💾 自动检查点（执行前 SaveProject + 复制时间线）
 
@@ -73,6 +73,21 @@
 | `layer` | integer | 否 | 节点堆叠层号（1 基，默认第一层）。只对 timeline_item / photo 有效。 |
 | `timecode` | string | 否 | 时间线时间码 HH:MM:SS:FF，用来指向别的片段；留空取播放头所在片段。 |
 | `track` | integer | 否 | 视频轨道号（1 基，从下往上数，V1 在最下）。默认最上层轨道。 |
+
+### `qing_official_describe_timeline` — 描述时间线紧凑结构（21.2.2） 🔍
+
+对接 Resolve 21.2.2 官方 MCP 新增的 `describe_timeline`：在不切换当前打开界面的前提下，以紧凑 JSON 返回每条视频/音频/字幕轨上的片段、起止帧、源范围、字幕全文与 TimelineItem 唯一 ID（可直接喂给 `timeline.GetItemsByUniqueIds([ids])`），并支持按 `tracks` / `start` / `end` 过滤以及 `include_transcript=true` 附带已有转写文字。
+
+- 【副作用】只读；会起一个官方 MCP 子进程再关闭。
+- 【触发时机】快速读取任意时间线的剪辑结构、字幕或转写分布，且不想打断用户当前界面时。
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `timeline` | string | 否 | 时间线名称或 unique id；留空取当前时间线。 |
+| `tracks` | string[] | 否 | 要描述的轨道列表，如 ["V1", "A2", "S1"]；留空描述全部轨道。 |
+| `start` | integer | 否 | 起始位置：相对时间线起点的帧号，或时间码 "HH:MM:SS:FF"。 |
+| `end` | integer | 否 | 结束位置（不含），格式同 start。 |
+| `include_transcript` | boolean | 否 | 若素材已有转写结果，则在音频项中附带 transcript（不会触发新转写，默认 false）。 |
 
 ### `qing_official_generate_lut` — 按函数生成 .cube
 
@@ -227,14 +242,14 @@
 
 ### `qing_official_scripting_docs` — 取开发者文档 🔍
 
-返回 Resolve 开发者文档全文或某一节。`document` 选四份之一：`README.md`（37 KiB，脚本 API 指南：数据结构、设置字典、枚举取值）、`DCTLReadme.txt`（DCTL 语法与内置函数）、`FusionTools.md`、`FusionToolReference.md`。`section` 留默认 `"TOC"` 只回目录；给空字符串回全文；给其它值按 Markdown 标题匹配。存根装不下的细节（设置字典的键、枚举取值）都在这里。
+返回 Resolve 开发者文档或工作流配方全文/某一节（对接官方 `get_docs`）。`document` 可选五份：`SKILLS.md`（常见工作流配方）、`README.md`（脚本 API 指南：数据结构、设置字典、枚举取值）、`DCTLReadme.txt`（DCTL 语法与内置函数）、`FusionTools.md`、`FusionToolReference.md`。`section` 留默认 `"TOC"` 只回目录；给空字符串回全文；给其它值按 Markdown 标题匹配。
 
 - 【副作用】只读；会起一个官方 MCP 子进程再关闭。as_file=true 时在磁盘写文件。
-- 【触发时机】需要设置字典的键名、枚举取值、DCTL 语法这类存根里没有的细节时。
+- 【触发时机】需要工作流配方、设置字典键名、枚举取值、DCTL 语法这类存根里没有的细节时。
 
 | 参数 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
-| `document` | enum | 否 | 取哪份文档（默认 README.md）。（默认 'README.md'） |
+| `document` | enum | 否 | 取哪份文档（默认 SKILLS.md）。（默认 'SKILLS.md'） |
 | `section` | string | 否 | 要返回的章节；"TOC" 只回目录，空字符串回全文，其它值按 Markdown 标题匹配。（默认 'TOC'） |
 | `as_file` | boolean | 否 | 写到磁盘只返回路径（最省上下文）。（默认 false） |
 
@@ -475,6 +490,30 @@ CLI-Anything（Tier 2）工具链入口：探测本机 Resolve / ResolveMCP / ff
 
 
 ## 时间线与精剪（Tier 3）
+
+### `qing_compound_project` — 复合片段、项目库与远程渲染（21.2.1–21.2.2）
+
+覆盖 Resolve 21.2.1–21.2.2 新增 API：`project_library_current` / `project_library_list` / `project_library_switch`（替代已废弃的 Database API）、`compound_inspect` / `compound_open` / `compound_delete_gaps` / `decompose_in_place`、`trim_item`（`SetStart`/`SetEnd`，支持调整非媒体片段）、`rename_folder`、`lookup_timeline` / `lookup_items`（UniqueId 检索），以及远程渲染工作站 `remote_workstations` / `get_job_workstation` / `set_job_workstation`。
+
+- 【副作用】查询类只读；切换项目库、分解/编辑复合片段、裁切起止帧、改文件夹名或指派渲染节点会改变工程状态。
+- 【触发时机】管理 CompoundClip 内部结构、按 ID 精准定位片段（搭配 describe_timeline）、切换项目库或调度远程渲染时。
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `action` | enum | 否 | 操作类型。（默认 'project_library_current'） |
+| `library_info` | object | 否 | project_library_switch 的 ProjectLibraryInfo 字典。 |
+| `item_index` | integer | 否 | 视频片段序号（0 基）。（默认 0） |
+| `start_frame` | number | 否 | trim_item 新起始帧。 |
+| `end_frame` | number | 否 | trim_item 新结束帧。 |
+| `decompose_linked` | boolean | 否 | decompose_in_place 是否分解链接项。（默认 false） |
+| `folder_name` | string | 否 | rename_folder 原文件夹名（留空取当前文件夹）。 |
+| `new_name` | string | 否 | rename_folder 新名称。 |
+| `unique_id` | string | 否 | lookup_timeline 的时间线唯一 ID。 |
+| `unique_ids` | string[] | 否 | lookup_items 的 TimelineItem 唯一 ID 列表。 |
+| `job_id` | string | 否 | 远程渲染任务 ID。 |
+| `hostname` | string | 否 | set_job_workstation 目标工作站主机名。 |
+| `timeline_name` | string | 否 | 时间线名称；留空为当前时间线。 |
+| `allow_without_backup` | boolean | 否 | 跳过备份直接写入。（默认 false） |
 
 ### `qing_edit_ops` — 时间线精剪操作（21.1–21.1.2）
 
@@ -847,19 +886,24 @@ CLI-Anything（Tier 2）工具链入口：探测本机 Resolve / ResolveMCP / ff
 | `allow_without_backup` | boolean | 否 | 备份失败时是否仍继续。（默认 false） |
 | `dry_run` | boolean | 否 | 为 true 时只回报目标片段。（默认 false） |
 
-### `qing_color_auto` — Auto Color 与原生 CDL（21.2）
+### `qing_color_auto` — Auto Color 与原生节点 CDL（21.2+）
 
-调用 DaVinci Resolve 21.2 新增的 Auto Color 与节点原生 CDL 读取能力：`apply` / `set_enabled` / `get_enabled` / `clear` / `get_cdl`。写入动作前自动执行工程保存与时间线检查点备份。
+调用 DaVinci Resolve 21.2+ 的 Auto Color 与**原生逐节点 CDL 数值调色**：`apply` / `set_enabled` / `get_enabled` / `clear` / `get_cdl` / `set_cdl` / `batch_set_cdl` / `reset_cdl`。`set_cdl` 使用官方 `CDL` TypedDict（1 基 `NodeIndex` 整数、空格分隔的 `Slope`/`Offset`/`Power` 字符串、浮点 `Saturation`），直接改写对应节点的 Lift/Gamma/Gain/Sat 数学等效值（非烘焙 LUT）。写入动作前自动执行工程保存与时间线检查点备份。
 
-- 【副作用】get_enabled / get_cdl 只读；apply / set_enabled / clear 会修改目标片段调色并先建立检查点备份。
-- 【触发时机】批量做 Auto Color 预平衡或直接读取节点 ASC CDL 时。
+- 【副作用】get_enabled / get_cdl 只读；apply / set_enabled / clear / set_cdl / batch_set_cdl / reset_cdl 会修改片段调色并先建立检查点备份。
+- 【触发时机】批量做 Auto Color 预平衡、读取或独立微调某颗节点的 ASC CDL 数值时。
 
 | 参数 | 类型 | 必填 | 说明 |
 | --- | --- | --- | --- |
 | `action` | enum | 否 | 操作类型。（默认 'get_enabled'） |
 | `item_index` | integer | 否 | 视频轨片段序号（0 基）。（默认 0） |
+| `item_indices` | integer[] | 否 | batch_set_cdl 的视频片段序号列表（0 基）。 |
 | `track_index` | integer | 否 | 视频轨号（1 基）。（默认 1） |
-| `node_index` | integer | 否 | get_cdl 的节点序号（1 基）。（默认 1） |
+| `node_index` | integer | 否 | get_cdl / set_cdl / reset_cdl 的节点序号（1 基）。（默认 1） |
+| `slope` | string | 否 | RGB Slope 空格分隔字符串，如 '1.05 1.0 0.95'。 |
+| `offset` | string | 否 | RGB Offset 空格分隔字符串，如 '0.0 0.0 0.0'。 |
+| `power` | string | 否 | RGB Power 空格分隔字符串，如 '1.0 1.0 1.0'。 |
+| `saturation` | number | 否 | 饱和度浮点数，如 1.0。 |
 | `enabled` | boolean | 否 | set_enabled 的开关值。（默认 true） |
 | `timeline_name` | string | 否 | 时间线名称；留空为当前时间线。 |
 | `allow_without_backup` | boolean | 否 | 跳过备份直接写入。（默认 false） |
@@ -881,6 +925,72 @@ CLI-Anything（Tier 2）工具链入口：探测本机 Resolve / ResolveMCP / ff
 | `clip_color` | string | 否 | 只复制给带该颜色标签的片段（如 'Blue'）。 |
 | `allow_without_backup` | boolean | 否 | 备份失败时是否仍继续。（默认 false） |
 | `dry_run` | boolean | 否 | 为 true 时只回报将要覆盖的片段。（默认 false） |
+
+### `qing_color_dctl_node` — 参数化 DCTL 着色器节点（B 路线）
+
+把每颗调色节点变成**可读、可单独微调参数、非烘焙 LUT** 的 GPU DCTL 着色器节点（6 套原型：`exposure_wb` / `contrast_pivot` / `primary_cdl` / `split_tone` / `vignette` / `film_curve`）。伴随 `.params.json` sidecar 记录精确数值，支持 `tweak` 只改单个参数；官方 MCP 可用时走 `write_dctl`（Resolve 21.2.2 官方确认已挂载 `MCP/<name>.dctl` 的节点会自动热更新），否则写本地目录并调用 `ValidateDCTL` + `RefreshLUTList`。
+
+- 【副作用】catalog / inspect 只读；create_or_update / tweak / remove 会写或删 DCTL 文件；mount 会改节点 LUT 并先建检查点备份。
+- 【触发时机】需要给不同节点分配独立、可反复微调的参数化调色模块（而不是一次性死 LUT）时。
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `action` | enum | 否 | 操作类型。（默认 'catalog'） |
+| `name` | string | 否 | DCTL 节点名（如 'exp_shot01'，自动补 .dctl）。 |
+| `archetype` | enum | 否 | 着色器原型。（默认 'exposure_wb'） |
+| `params` | object | 否 | 要写入或微调的参数键值对。 |
+| `include_ui` | boolean | 否 | 是否输出 DEFINE_UI_PARAMS 滑块（ResolveFX DCTL 插件界面可手拖）。（默认 false） |
+| `mount_node_index` | integer | 否 | 可选：创建后立即挂载到该 1 基节点序号。 |
+| `item_index` | integer | 否 | 目标视频片段序号（0 基）。（默认 0） |
+| `timeline_name` | string | 否 | 时间线名称；留空为当前时间线。 |
+| `out_dir` | string | 否 | 可选：自定义 DCTL 输出目录（测试/离线模式常用）。 |
+| `allow_without_backup` | boolean | 否 | 跳过时间线检查点备份。（默认 false） |
+
+### `qing_color_drx_library` — DRX 节点骨架库与 XML 检查（A 路线）
+
+管理真实导出的 `.drx` 节点树骨架模板：`list` / `inspect` / `save_template` / `apply_template` / `delete_template` / `diff_xml` / `patch_xml_field`。诚实边界：绝不凭空伪造未公开的二进制 `.drx` payload；`patch_xml_field` 仅修改可读 XML 字段并拒绝触碰 `Body`/`EffectFiltersBA` 等私有二进制块，改动前自动生成 `.bak` 并做 XML 合法性回读。
+
+- 【副作用】list / inspect / diff_xml 只读；save/delete/patch 会写模板库文件；apply_template 修改调色前自动建检查点备份。
+- 【触发时机】复用多套多节点骨架（串行/并行/图层）、检查 .drx 节点结构或对比两个版本的差异时。
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `action` | enum | 否 | 操作类型。（默认 'list'） |
+| `name` | string | 否 | 模板名称或 slug。 |
+| `drx_path` | string | 否 | 源 .drx 文件路径（inspect / save_template / patch_xml_field / apply_template）。 |
+| `compare_path` | string | 否 | diff_xml 的第二个 .drx 文件路径。 |
+| `description` | string | 否 | save_template 模板说明。（默认 ''） |
+| `tags` | string[] | 否 | save_template 标签列表。 |
+| `node_map` | object[] | 否 | 可选：记录每颗节点职责，如 [{index:1, label:'CST_IN'}]。 |
+| `tag_name` | string | 否 | patch_xml_field 目标 XML 标签名。 |
+| `attribute` | string | 否 | patch_xml_field 目标属性名；留空改元素文本。 |
+| `new_value` | string | 否 | patch_xml_field 写入的新值。 |
+| `occurrence` | integer | 否 | patch_xml_field 匹配序号（0 基）。（默认 0） |
+| `output_path` | string | 否 | patch_xml_field 输出路径；留空原地改写并自动备份 .bak。 |
+| `grade_mode` | integer | 否 | apply_template 的 gradeMode：0 无关键帧 / 1 源时间码 / 2 起始帧。（默认 0） |
+| `item_index` | integer | 否 | apply_template 视频片段序号（0 基）。（默认 0） |
+| `timeline_name` | string | 否 | 时间线名称；留空为当前时间线。 |
+| `library_dir` | string | 否 | 可选：自定义模板库目录。 |
+| `overwrite` | boolean | 否 | 是否允许覆盖同名模板。（默认 false） |
+| `allow_without_backup` | boolean | 否 | 跳过时间线检查点备份。（默认 false） |
+
+### `qing_color_gui_nodes` — 调色页热键建节点宏（C 路线 · 显式确认）
+
+通过本机操作系统热键（Windows 零依赖 `ctypes` / macOS `osascript` / Linux `xdotool`）在 DaVinci Resolve 调色页**真实创建空白节点**（`Alt+S` 串行 / `Alt+P` 并行 / `Alt+L` 图层 / `Shift+S` 前插 / `Alt+O` 外部），并支持 `append_node_chain` 一次建出多颗节点后**立刻调用原生 API 打标签和色标**。安全守卫：必须显式传 `confirm_gui=true`（或 `dry_run=true`）；发键前强校验前台窗口是 DaVinci Resolve。
+
+- 【副作用】probe_window 只读；其余操作会向 DaVinci Resolve 窗口发送真实键盘快捷键，可能打断焦点。
+- 【触发时机】需要从零动态新建空白 Color 节点（且官方 API 尚未开放 AddSerialNode）时。
+
+| 参数 | 类型 | 必填 | 说明 |
+| --- | --- | --- | --- |
+| `action` | enum | 否 | 操作类型。（默认 'probe_window'） |
+| `labels` | string[] | 否 | append_node_chain 的节点标签序列，如 ['CST_IN', 'BALANCE', 'EXP', 'LOOK', 'CST_OUT']（依次建串行节点并打标签）。 |
+| `colors` | string[] | 否 | 可选：append_node_chain 对应的节点色标列表。 |
+| `auto_focus` | boolean | 否 | Windows 上若 Resolve 未在前台，是否尝试自动前置窗口。（默认 true） |
+| `confirm_gui` | boolean | 否 | 显式确认允许发送真实键盘热键（防误触）。（默认 false） |
+| `dry_run` | boolean | 否 | 仅预演将要发送的热键与节点标签计划，不触发真实按键。（默认 false） |
+| `item_index` | integer | 否 | 验证节点数与打标签的目标视频片段序号（0 基）。（默认 0） |
+| `timeline_name` | string | 否 | 时间线名称；留空为当前时间线。 |
 
 ### `qing_color_inspect_nodes` — 批量检查节点树一致性 🔍
 

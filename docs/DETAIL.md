@@ -1,18 +1,18 @@
 ![DSH 通过 MCP 桥接驱动 DaVinci Resolve 的剪辑、调色与交付](preview.svg)
 
-# 快乐青青（v2.0.0）
+# 快乐青青（v2.1.0）
 
-**让青青住进你的 dsh** —— 三模架构（官方 Resolve MCP + CLI-Anything + 原生脚本 API）连接 DeepSeek Harness 与 DaVinci Resolve Studio（v19 / v20 / v21.2+），兼容 DSH `0.2.1-rc.2` 至 `0.3.0-rc.4`。
+**让青青住进你的 dsh** —— 三模架构 + Color Node Lab（官方 Resolve MCP `21.2.2` + CLI-Anything + 原生脚本 API）连接 DeepSeek Harness 与 DaVinci Resolve Studio（v19 / v20 / v21.2.2+），兼容 DSH `0.2.1-rc.2` 至 `0.3.0-rc.4`。
 
 ## 这个插件做什么
 
-它是一个 **Cordis 插件壳 + 本地 Python 运行时 + CLI-Anything harness**：DSH 加载 `dist/index.js`，插件通过 stdio 拉起 `lib/resolve_bridge.py --serve` 常驻进程，注册 **71 个 `qing_*` 工具**，并在支持视觉输入的模型上原生内联 `ImageBlock` 预览图。
+它是一个 **Cordis 插件壳 + 本地 Python 运行时 + CLI-Anything harness**：DSH 加载 `dist/index.js`，插件通过 stdio 拉起 `lib/resolve_bridge.py --serve` 常驻进程，注册 **76 个 `qing_*` 工具**，并在支持视觉输入的模型上原生内联 `ImageBlock` 预览图。
 
 | 层级 | 工具 | 数量 | 职责 |
 | --- | --- | --- | --- |
-| Tier 1 · 官方 MCP | `qing_official_*` | 19 | 完整继承官方 18 项能力：单帧渲染（含 ROI）、缩略图网格、单镜头 `describe_grade`、LUT/DCTL、API 存根搜索与脚本执行 |
+| Tier 1 · 官方 MCP | `qing_official_*` | 20 | 完整对齐 `ResolveMCP.exe` 21.2.2 全部 19 项能力：含 `describe_timeline`、`get_docs`（`SKILLS.md`）、`describe_grade(layer=...)`、`get_image`、`get_thumbnails`、`write_dctl` 热更新 |
 | Tier 2 · CLI-Anything | `qing_toolchain` / `qing_preview_bundle` | 2 | 白名单工具链探测、`ffprobe`/`ffmpeg` 预设转码、批量渲染投递、`preview-bundle/v1` 缓存、像素差分与配方 |
-| Tier 3 · 原生脚本 API | 环境 / 媒体池 / 时间线 / 调色 / 音频 AI / 转写 / 多机位 / 效果 / 素材 AI / 相册 / DCTL / Fusion / Deliver | 50 | 包含 9 个 Resolve 21.0–21.2 聚合工具；`qing_color_inspect_nodes` 专注于跨镜头节点结构一致性检查 |
+| Tier 3 · 原生脚本 API + Color Node Lab | 媒体 / 时间线 / 调色 A+B+C / CompoundClip / 项目库 / 远程渲染 / Fusion / Deliver | 54 | 含 `qing_color_auto`（`SetCDL`）、`qing_color_drx_library`（A）、`qing_color_dctl_node`（B）、`qing_color_gui_nodes`（C）、`qing_compound_project`（21.2.1–21.2.2） |
 
 已移除冗余工具：`qing_resolve_version`、`qing_color_grab_frame`。
 
@@ -79,7 +79,7 @@
 - `dist/` 与 `src/` —— Cordis 插件壳（`src/index.ts` 注册工具、托管 Python 子进程）
 - `lib/resolve_bridge.py` —— 常驻 JSON-RPC 桥；`lib/server.py` —— 独立 MCP 服务端
 - `lib/modules/` —— 业务模块（`resolve_connector.py`、`safety_guard.py`、`media_pool_tools.py`、`timeline_tools.py`、`color_tools.py`、`fusion_deliver_tools.py`、`official_mcp.py`、`official_tools.py`、`fake_resolve.py` 等）
-- `docs/TOOLS.md` —— 71 个工具的参数表与副作用说明（由 `export_schema.py` 生成）
+- `docs/TOOLS.md` —— 76 个工具的参数表与副作用说明（由 `export_schema.py` 生成）
 - `docs/tool-schemas.json` —— 同源的 JSON Schema
 - `docs/index.json` —— DSH format-1 市场索引
 - `agent-harness/` —— CLI-Anything 伴随命令行包（`cli-anything-davinci-resolve` / `dsh-qing`）

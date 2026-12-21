@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""全工具冒烟测试：对 71 个工具各打一次最小调用，确保没有"未预期崩溃"。
+"""全工具冒烟测试：对 76 个工具各打一次最小调用，确保没有"未预期崩溃"。
 
 判定标准：
 * ``ok=true``            → 工具正常工作；
@@ -96,6 +96,21 @@ CASES: list[tuple[str, dict]] = [
     # Tier 3 Resolve 21.0–21.2 工具（9 个）
     ("qing_color_auto", {"action": "get_enabled", "item_index": 0}),
     ("qing_color_auto", {"action": "get_cdl", "item_index": 0, "node_index": 1}),
+    ("qing_color_auto", {"action": "set_cdl", "item_index": 0, "node_index": 1, "slope": "1.05 1.0 0.96", "saturation": 1.05}),
+    # Color Node Lab (v2.1.0: Path A + B + C)
+    ("qing_color_drx_library", {"action": "list", "library_dir": str(_TMP / "drx_lib")}),
+    ("qing_color_dctl_node", {"action": "catalog"}),
+    ("qing_color_dctl_node", {"action": "create_or_update", "name": "smoke_exp", "archetype": "exposure_wb", "params": {"exposure_ev": 0.5, "temp": 0.1}, "out_dir": str(_TMP / "dctls"), "mount_node_index": 1}),
+    ("qing_color_dctl_node", {"action": "tweak", "name": "smoke_exp", "params": {"exposure_ev": 0.8}, "out_dir": str(_TMP / "dctls")}),
+    ("qing_color_dctl_node", {"action": "inspect", "name": "smoke_exp", "out_dir": str(_TMP / "dctls")}),
+    ("qing_color_gui_nodes", {"action": "probe_window"}),
+    ("qing_color_gui_nodes", {"action": "append_node_chain", "labels": ["CST_IN", "BALANCE", "LOOK"], "dry_run": True}),
+    # Resolve 21.2.1–21.2.2
+    ("qing_compound_project", {"action": "project_library_current"}),
+    ("qing_compound_project", {"action": "project_library_list"}),
+    ("qing_compound_project", {"action": "remote_workstations"}),
+    ("qing_compound_project", {"action": "compound_inspect", "item_index": 0}),
+    ("qing_compound_project", {"action": "trim_item", "item_index": 0, "start_frame": 0, "end_frame": 100}),
     ("qing_edit_ops", {"action": "get_blanking"}),
     ("qing_edit_ops", {"action": "delete_gaps"}),
     ("qing_audio_ai", {"action": "normalize_modes"}),
@@ -141,6 +156,7 @@ CASES: list[tuple[str, dict]] = [
     ("qing_official_list_extras", {}),
     ("qing_official_install_extras", {"names": ["AI Slate ID"]}),
     ("qing_official_describe_grade", {"source": "timeline_item"}),
+    ("qing_official_describe_timeline", {}),
     ("qing_official_get_image", {"source": "timeline"}),
     ("qing_official_get_thumbnails", {"source": "timeline", "count": 4}),
 ]

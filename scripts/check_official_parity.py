@@ -54,6 +54,7 @@ NAME_MAP = {
     "install_extras_package": "qing_official_install_extras",
     "get_whats_new": "qing_official_whats_new",
     "get_scripting_api": "qing_official_scripting_api",
+    "get_docs": "qing_official_scripting_docs",
     "get_scripting_docs": "qing_official_scripting_docs",
 }
 

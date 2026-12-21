@@ -50,13 +50,15 @@ export interface Config {
     inlinePreviewImages?: boolean;
     /** 是否允许 CLI-Anything 外部工具升级（ffmpeg_export / batch_render / cli_anything_exec）。 */
     enableCliEscalation?: boolean;
+    /** 是否允许调色页 GUI 热键建节点宏（仍需单次 confirm_gui=true 且强校验前台窗口）。 */
+    enableGuiAutomation?: boolean;
     /** 可选：显式指定 ffmpeg 路径。 */
     ffmpegPath?: string;
     /** 可选：显式指定 ffprobe 路径。 */
     ffprobePath?: string;
 }
 /** 配置默认值。 */
-export declare const CONFIG_DEFAULTS: Required<Pick<Config, 'toolTimeoutMs' | 'startupTimeoutMs' | 'failOnStartupError' | 'enabled' | 'inlinePreviewImages' | 'enableCliEscalation'>>;
+export declare const CONFIG_DEFAULTS: Required<Pick<Config, 'toolTimeoutMs' | 'startupTimeoutMs' | 'failOnStartupError' | 'enabled' | 'inlinePreviewImages' | 'enableCliEscalation' | 'enableGuiAutomation'>>;
 /**
  * 统一的输出 schema：结构化结果本身就是 JSON。
  *

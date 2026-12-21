@@ -1,44 +1,35 @@
 ---
 name: davinci-qing
-description: 用自然语言驱动 DaVinci Resolve Studio 21.2 剪辑、精剪、调色、音频 AI、转写字幕、多机位、照片相册、Fusion 合成与交付。当用户要求操作 Resolve 工程、审片对比、FFmpeg 探测转码或排查连不上 Resolve 等环境问题时加载。
-whenToUse: 用户提到 DaVinci Resolve / 达芬奇 / 调色 / Auto Color / CDL / 时间线 / 多机位 / 字幕转写 / 照片相册 / 渲染交付 / LUT / DCTL / PowerGrade / Fusion 文字，或要求审片对比、转码代理、批量导出。
+description: 用自然语言驱动 DaVinci Resolve Studio 21.2.2 剪辑、调色节点实验室（SetCDL / DRX 骨架库 / 参数化 DCTL 热更新节点 / 可选热键建节点）、音频 AI、转写字幕、多机位、照片相册、复合片段、Fusion 合成与交付。
+whenToUse: 用户提到 DaVinci Resolve / 达芬奇 / 调色节点 / SetCDL / DRX / DCTL / Auto Color / 时间线 / CompoundClip / 项目库 / 远程渲染 / 字幕转写 / 交付，或要求审片对比、转码代理、批量导出。
 metadata:
-  version: "2.0.0"
+  version: "2.1.0"
   plugin: dsh-davinci-qing
   tool-prefix: qing_
   slogan: 让青青住进你的dsh
 user-invocable: true
 ---
 
-# 快乐青青（davinci-qing）v2.0.0
+# 快乐青青（davinci-qing）v2.1.0
 
-**让青青住进你的 dsh。** 把 DeepSeek Harness 接到 DaVinci Resolve Studio（v19 / v20 / v21.2+），并兼容 DSH `0.2.1-rc.2` 至 `0.3.0-rc.4`。
+**让青青住进你的 dsh。** 把 DeepSeek Harness 接到 DaVinci Resolve Studio `21.2.2.9`，兼容 DSH `0.2.1-rc.2` 至 `0.3.0-rc.4`。
 
-## 三模架构与路由优先级（共 71 个工具）
+## 三模架构 + Color Node Lab（共 76 个工具）
 
-1. **Tier 1 · 官方 Resolve MCP（`qing_official_*`，19 个）**
-   优先用于：渲染单帧（`qing_official_get_image`，支持 `roi_*` 局部放大、不动播放头）、缩略图网格（`qing_official_get_thumbnails`）、单镜头调色实际取值与 ASC CDL（`qing_official_describe_grade`）、LUT/DCTL 读写生成、实时 API 搜索与文档、沙箱/不限权脚本。
-2. **Tier 2 · CLI-Anything（`qing_toolchain`、`qing_preview_bundle`，2 个 + `dsh-qing` / `cli-anything-davinci-resolve`）**
-   用于：白名单化本机工具链探测、`ffprobe` 媒体探测、`ffmpeg` 预设转码抽帧、批量渲染投递、`preview-bundle/v1` 预览包缓存、MAE/RMSE/PSNR 像素差分与可复用配方。
-3. **Tier 3 · 原生脚本 API（其余 50 个 `qing_*`）**
-   用于：工程/媒体池/时间线常规操作、跨镜头节点树一致性检查（`qing_color_inspect_nodes`）、Fusion、Deliver，以及 9 个 Resolve `21.0–21.2` 新工具：
-   `qing_color_auto`、`qing_edit_ops`、`qing_audio_ai`、`qing_transcription`、`qing_multicam`、`qing_effects`、`qing_media_ai`、`qing_photo_album`、`qing_dctl_presets`。
+1. **Tier 1 · 官方 Resolve MCP（20 个 `qing_official_*`）**
+   完整对齐 Resolve `21.2.2.9` 官方 19 项能力：含新增的 `qing_official_describe_timeline`、升级后的 `qing_official_scripting_docs`（对接官方 `get_docs` + `SKILLS.md`）、`qing_official_describe_grade(layer=...)`、`get_image`（含 ROI）、`get_thumbnails`、LUT/DCTL（`MCP/name.dctl` 自动热更新）、Python 3.14 沙箱/完全权限脚本。
+2. **Tier 2 · CLI-Anything（2 个工具 + `dsh-qing` / `cli-anything-davinci-resolve`）**
+   `qing_toolchain`（白名单化工具链探测、`ffprobe`/`ffmpeg` 预设导出、批量渲染投递）与 `qing_preview_bundle`（`preview-bundle/v1` 缓存、8-bit 像素统计、MAE/RMSE/PSNR 差分与配方）。
+3. **Tier 3 · 原生脚本 API + Color Node Lab（54 个）**
+   - **A 路线**：`qing_color_auto`（新增 `set_cdl` / `batch_set_cdl` / `reset_cdl` 逐节点数值调色）+ `qing_color_drx_library`（`.drx` 骨架库、XML 检查对比与带 `.bak` 的安全字段补丁）
+   - **B 路线**：`qing_color_dctl_node`（6 套参数化 DCTL 原型 + `DEFINE_UI_PARAMS` + `.params.json` sidecar + `ValidateDCTL` + 热更新挂载）
+   - **C 路线**：`qing_color_gui_nodes`（显式 `confirm_gui=true` + 强校验前台为 Resolve 的 `Alt+S`/`Alt+P`/`Alt+L`/`Shift+S`/`Alt+O` 热键建节点宏，支持 `append_node_chain` 建完即打标签和色标）
+   - **Resolve 21.2.1–21.2.2 新工具**：`qing_compound_project`（`CompoundClip`、`ProjectLibrary`、`SetStart`/`SetEnd`、`DecomposeInPlace`、`Folder.SetName`、UniqueId 检索、远程渲染工作站）
+   - 其余 9 个 21.0–21.2 聚合工具 + 媒体池/时间线/跨镜头节点一致性检查（`qing_color_inspect_nodes`）/Fusion/Deliver。
 
-已移除冗余工具：`qing_resolve_version`（改用 `qing_resolve_health` / `qing_official_status`）和 `qing_color_grab_frame`（改用 `qing_official_get_image` / `qing_official_get_thumbnails` + `qing_preview_bundle`）。
+## 诚实边界与安全红线
 
-## 固定开场与审片闭环
-
-1. 先调用 `qing_resolve_health` 检查连接、Studio 授权与官方 MCP 状态。
-2. 审片与调色闭环：
-   - 先用 `qing_official_get_thumbnails` 扫全片调性，或 `qing_official_describe_grade` 看单镜头实际参数；
-   - 批量检查节点标签/色标/LUT 一致性用 `qing_color_inspect_nodes`；
-   - 修改前后各调用 `qing_preview_bundle(action="capture")`，再用 `qing_preview_bundle(action="diff")` 计算差分图与 MAE/RMSE/PSNR；
-   - 记住：8-bit 导出帧统计只是显示参考，不是广播级 IRE / 10-bit 示波器读数。
-
-## 安全红线
-
-- 破坏性写入工具默认自动执行 `SaveProject()` + `[Backup_HHMMSS]_原时间线名` 检查点备份，并记录到 `~/.dsh-davinci-qing/audit.jsonl`。
-- `qing_official_run_script` 与 `qing_official_run_script_unsafe` 绕过检查点；调用前必须明确告知用户。
-- `qing_toolchain` 禁止任意 Shell 字符串注入，仅放行白名单可执行文件与子命令前缀。
-- `QING_DAVINCI_FAKE=1` 模拟器模式下官方 MCP 自动禁用。
-- 详细参数与副作用见 `docs/TOOLS.md` 与 `docs/tool-schemas.json`。
+- Resolve `21.2.2.9` 官方 `Graph` API 仍未开放 `AddSerialNode`；A+B+C 三条路线分别对应原生 `SetCDL`+DRX 骨架、参数化 DCTL 热更新节点、以及显式确认的热键建节点宏。
+- 破坏性写入默认自动 `SaveProject()` + `[Backup_HHMMSS]_原时间线名`；`qing_color_gui_nodes` 必须显式传 `confirm_gui=true` 且强校验前台窗口是 DaVinci Resolve。
+- `.drx` 的 `Body` / `EffectFiltersBA` 等未公开二进制字段拒绝改写，绝不伪造二进制 `.drx`。
+- 8-bit 导出帧统计与 MAE/RMSE/PSNR 仅作显示参考，不是广播级 IRE / 10-bit 示波器读数。

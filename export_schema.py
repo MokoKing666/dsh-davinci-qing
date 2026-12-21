@@ -50,6 +50,7 @@ LAYERS = {
     "qing_effects": ("时间线与精剪（Tier 3）", 4),
     "qing_transcription": ("时间线与精剪（Tier 3）", 4),
     "qing_color_": ("Color 调色（Tier 3）", 5),
+    "qing_compound_project": ("时间线与精剪（Tier 3）", 4),
     "qing_audio_ai": ("音频 AI 与相册（Tier 3）", 6),
     "qing_photo_album": ("音频 AI 与相册（Tier 3）", 6),
     "qing_dctl_presets": ("DCTL 与交付（Tier 3）", 7),

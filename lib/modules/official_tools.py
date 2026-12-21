@@ -43,8 +43,8 @@ from .tools_common import SideEffect, ok, qing_tool, temp_dir, timestamp_slug
 #: 官方 MCP 允许的 API 存根（与官方 enum 一致）
 API_STUBS = ("DaVinciResolveScript.pyi", "fusion_api.pyi", "ui_api.pyi")
 
-#: 官方 MCP 支持的开发者文档
-DEVELOPER_DOCS = ("README.md", "DCTLReadme.txt", "FusionTools.md", "FusionToolReference.md")
+#: 官方 MCP 支持的开发者文档（Resolve 21.2.2+ 新增 SKILLS.md 并更名为 get_docs）
+DEVELOPER_DOCS = ("SKILLS.md", "README.md", "DCTLReadme.txt", "FusionTools.md", "FusionToolReference.md")
 
 #: ``describe_grade`` / ``get_image`` / ``get_thumbnails`` 共用的节点图来源
 GRADE_SOURCES = ("timeline_item", "timeline", "photo")
@@ -376,34 +376,33 @@ def register(server: Any) -> None:
         name="qing_official_scripting_docs",
         title="取开发者文档",
         summary=(
-            "返回 Resolve 开发者文档全文或某一节。`document` 选四份之一："
-            "`README.md`（37 KiB，脚本 API 指南：数据结构、设置字典、枚举取值）、"
+            "返回 Resolve 开发者文档或工作流配方全文/某一节（对接官方 `get_docs`）。`document` 可选五份："
+            "`SKILLS.md`（常见工作流配方）、`README.md`（脚本 API 指南：数据结构、设置字典、枚举取值）、"
             "`DCTLReadme.txt`（DCTL 语法与内置函数）、`FusionTools.md`、`FusionToolReference.md`。"
             "`section` 留默认 `\"TOC\"` 只回目录；给空字符串回全文；给其它值按 Markdown 标题匹配。"
-            "存根装不下的细节（设置字典的键、枚举取值）都在这里。"
         ),
         side_effect=SideEffect(
             effect="只读；会起一个官方 MCP 子进程再关闭。as_file=true 时在磁盘写文件。",
-            when="需要设置字典的键名、枚举取值、DCTL 语法这类存根里没有的细节时。",
+            when="需要工作流配方、设置字典键名、枚举取值、DCTL 语法这类存根里没有的细节时。",
         ),
         read_only=True,
         idempotent=True,
     )
     def qing_official_scripting_docs(
         document: Annotated[
-            Literal["README.md", "DCTLReadme.txt", "FusionTools.md", "FusionToolReference.md"],
-            Field(description="取哪份文档（默认 README.md）。"),
-        ] = "README.md",
+            Literal["SKILLS.md", "README.md", "DCTLReadme.txt", "FusionTools.md", "FusionToolReference.md"],
+            Field(description="取哪份文档（默认 SKILLS.md）。"),
+        ] = "SKILLS.md",
         section: Annotated[
             str,
             Field(description="要返回的章节；\"TOC\" 只回目录，空字符串回全文，其它值按 Markdown 标题匹配。"),
         ] = "TOC",
         as_file: Annotated[bool, Field(description="写到磁盘只返回路径（最省上下文）。")] = False,
     ) -> dict[str, Any]:
-        """取开发者文档。"""
+        """取开发者文档与工作流配方（官方 get_docs）。"""
 
         return _call(
-            "get_scripting_docs",
+            "get_docs",
             {"document": document, "section": section, "as_file": as_file},
         )
 
@@ -882,6 +881,60 @@ def register(server: Any) -> None:
             "再用 qing_official_get_image 单独看那一帧。"
         )
         return [block[0], json.dumps(payload, ensure_ascii=False, indent=2)]
+
+    @qing_tool(
+        server,
+        name="qing_official_describe_timeline",
+        title="描述时间线紧凑结构（21.2.2）",
+        summary=(
+            "对接 Resolve 21.2.2 官方 MCP 新增的 `describe_timeline`：在不切换当前打开界面的前提下，"
+            "以紧凑 JSON 返回每条视频/音频/字幕轨上的片段、起止帧、源范围、字幕全文与 TimelineItem 唯一 ID"
+            "（可直接喂给 `timeline.GetItemsByUniqueIds([ids])`），并支持按 `tracks` / `start` / `end` 过滤"
+            "以及 `include_transcript=true` 附带已有转写文字。"
+        ),
+        side_effect=SideEffect(
+            effect="只读；会起一个官方 MCP 子进程再关闭。",
+            when="快速读取任意时间线的剪辑结构、字幕或转写分布，且不想打断用户当前界面时。",
+        ),
+        read_only=True,
+        idempotent=True,
+    )
+    def qing_official_describe_timeline(
+        timeline: Annotated[
+            str | None,
+            Field(description="时间线名称或 unique id；留空取当前时间线。"),
+        ] = None,
+        tracks: Annotated[
+            list[str] | None,
+            Field(description="要描述的轨道列表，如 [\"V1\", \"A2\", \"S1\"]；留空描述全部轨道。"),
+        ] = None,
+        start: Annotated[
+            int | str | None,
+            Field(description="起始位置：相对时间线起点的帧号，或时间码 \"HH:MM:SS:FF\"。"),
+        ] = None,
+        end: Annotated[
+            int | str | None,
+            Field(description="结束位置（不含），格式同 start。"),
+        ] = None,
+        include_transcript: Annotated[
+            bool | None,
+            Field(description="若素材已有转写结果，则在音频项中附带 transcript（不会触发新转写，默认 false）。"),
+        ] = None,
+    ) -> dict[str, Any]:
+        """描述时间线紧凑结构。"""
+
+        arguments: dict[str, Any] = {}
+        if timeline is not None:
+            arguments["timeline"] = timeline
+        if tracks is not None:
+            arguments["tracks"] = tracks
+        if start is not None:
+            arguments["start"] = start
+        if end is not None:
+            arguments["end"] = end
+        if include_transcript is not None:
+            arguments["include_transcript"] = include_transcript
+        return _call("describe_timeline", arguments)
 
 
 __all__ = ["register", "API_STUBS", "DEVELOPER_DOCS", "GRADE_SOURCES", "RENDER_SOURCES"]

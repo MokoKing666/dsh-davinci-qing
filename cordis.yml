@@ -32,6 +32,8 @@
         inlinePreviewImages: true
         # 是否允许 CLI-Anything 外部工具升级（ffmpeg_export / batch_render / cli_anything_exec）。
         enableCliEscalation: true
+        # 是否允许调色页 GUI 热键建节点宏（仍需单次 confirm_gui=true 且强校验前台窗口）。
+        enableGuiAutomation: true
         # 可选：ffmpeg / ffprobe 可执行文件路径；留空则从 PATH 探测。
         ffmpegPath: ''
         ffprobePath: ''

@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Happy Qingqing",
-    "description": "Tri-Mode bridge (Official Resolve MCP + CLI-Anything + Native Scripting API) connecting DeepSeek Harness to DaVinci Resolve Studio 21.2: 71 tools covering media archiving, precision editing, color nodes & Auto Color/CDL, audio AI, transcription & subtitles, multicam, photo albums, Fusion, Deliver, native image inlining, and preview-bundle diffing.",
+    "description": "Tri-Mode + Color Node Lab bridge (Official Resolve MCP 21.2.2 + CLI-Anything + Native API) connecting DeepSeek Harness to DaVinci Resolve Studio 21.2.2 (76 tools): per-node SetCDL, DRX skeleton library, live-updating parametric DCTL nodes, opt-in GUI node hotkey builder, CompoundClip/ProjectLibrary/RemoteRender, ImageBlock previews, and 4-gate safety.",
     "detail": "docs/DETAIL.md"
   },
   "config": {
@@ -32,6 +32,10 @@
     "enableCliEscalation": {
       "label": "Enable CLI-Anything toolchain",
       "description": "Allow allowlisted FFmpeg exports, batch render dispatch, and cli-anything-davinci-resolve subcommands."
+    },
+    "enableGuiAutomation": {
+      "label": "Enable Color Page GUI node hotkeys",
+      "description": "Allow qing_color_gui_nodes to send Alt+S/P/L hotkeys when confirm_gui=true and Resolve is foreground."
     },
     "ffmpegPath": {
       "label": "FFmpeg path",
@@ -101,11 +105,16 @@
     "qing_official_list_extras": "List Extras packages",
     "qing_official_install_extras": "Download and install Extras",
     "qing_official_describe_grade": "Describe the actual grade",
+    "qing_official_describe_timeline": "Compact timeline edit description (21.2.2)",
     "qing_official_get_image": "Render a single frame",
     "qing_official_get_thumbnails": "Render a thumbnail grid",
     "qing_toolchain": "Local toolchain and safe batching",
     "qing_preview_bundle": "Preview bundle cache, pixel diff, and recipes",
-    "qing_color_auto": "Auto Color and native CDL (21.2)",
+    "qing_color_auto": "Auto Color and per-node CDL (21.2+)",
+    "qing_color_drx_library": "DRX node skeleton library and XML inspector (Path A)",
+    "qing_color_dctl_node": "Parametric DCTL shader nodes (Path B)",
+    "qing_color_gui_nodes": "Color Page hotkey node builder (Path C, opt-in)",
+    "qing_compound_project": "CompoundClip, ProjectLibrary & remote render (21.2.1-21.2.2)",
     "qing_edit_ops": "Precision timeline edit ops (21.1-21.1.2)",
     "qing_audio_ai": "Audio AI and loudness tools (21.0-21.1.2)",
     "qing_transcription": "Transcription and auto subtitles (21.0-21.1.2)",

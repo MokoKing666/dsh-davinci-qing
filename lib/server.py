@@ -35,6 +35,7 @@ from typing import Any
 
 from . import __slogan__, __version__
 from .modules.mcp_compat import create_server, server_implementation
+from .modules.color_node_lab_tools import register as register_color_node_lab
 from .modules.color_tools import register as register_color
 from .modules.fusion_deliver_tools import register as register_fusion_deliver
 from .modules.media_pool_tools import register as register_media_pool
@@ -49,16 +50,16 @@ SERVER_NAME = "dsh-davinci-qing"
 
 INSTRUCTIONS = f"""dsh-davinci-qing v{__version__} —— {__slogan__}
 
-这是 DeepSeek Harness 与 DaVinci Resolve Studio（v19/v20/v21.2+）之间的三模桥接服务。
-路由优先级：官方 Resolve MCP（qing_official_*）→ CLI-Anything（qing_toolchain / qing_preview_bundle）→ 原生脚本 API（其余 qing_*）。
+这是 DeepSeek Harness 与 DaVinci Resolve Studio（v19/v20/v21.2.2+）之间的三模桥接服务（共 76 个工具）。
+路由优先级：官方 Resolve MCP（20 个 qing_official_*，含 get_docs / describe_timeline）→ CLI-Anything（qing_toolchain / qing_preview_bundle）→ 原生脚本 API 与 Color Node Lab（A+B+C）。
 
 分层：
 1. 环境与工程：qing_resolve_health / qing_project_overview / qing_open_page
-2. 官方 MCP（19 个）：qing_official_*（单帧 get_image、缩略图网格、describe_grade、DCTL/LUT、沙箱脚本）
+2. 官方 MCP（20 个）：qing_official_*（单帧 get_image、缩略图网格、describe_grade、describe_timeline、get_docs、DCTL/LUT、沙箱脚本）
 3. CLI-Anything 工具链（2 个）：qing_toolchain / qing_preview_bundle
 4. 媒体池与 AI：qing_media_*（含 qing_media_ai）
-5. 时间线与精剪：qing_timeline_* / qing_edit_ops / qing_multicam / qing_effects / qing_transcription
-6. 调色与自动调色：qing_color_*（批量一致性检查、LUT/DRX、Auto Color / CDL）
+5. 时间线与精剪：qing_timeline_* / qing_edit_ops / qing_multicam / qing_effects / qing_transcription / qing_compound_project
+6. 调色与 Color Node Lab：qing_color_*（批量一致性、SetCDL/Auto Color、DRX 骨架库、参数化 DCTL 节点、可选热键建节点宏）
 7. 音频 AI、照片相册、Fusion 与交付：qing_audio_ai / qing_photo_album / qing_dctl_presets / qing_fusion_* / qing_deliver_*
 
 使用约定：
@@ -77,6 +78,7 @@ def build_server() -> Any:
     register_media_pool(server)
     register_timeline(server)
     register_color(server)
+    register_color_node_lab(server)
     register_fusion_deliver(server)
     register_official(server)
     register_toolchain(server)
