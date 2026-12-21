@@ -11,7 +11,7 @@
   <img src="https://img.shields.io/badge/DSH-0.2.1%E2%80%930.3.0--rc.4-22c55e?style=flat-square" alt="DSH compatibility" />
   <img src="https://img.shields.io/badge/DaVinci%20Resolve-Studio%2021.2.2-f97316?style=flat-square" alt="DaVinci Resolve Studio 21.2.2" />
   <img src="https://img.shields.io/badge/tools-76%20(Tri--Mode%20%2B%20Node%20Lab)-6366f1?style=flat-square" alt="76 Tools" />
-  <img src="https://img.shields.io/badge/license-MIT-64748b?style=flat-square" alt="MIT License" />
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MITNC--1.0-64748b?style=flat-square" alt="MITNC-1.0 License" /></a>
 </p>
 
 **[简体中文](README.md) · [English](README.en.md) · [工具目录](docs/TOOLS.md) · [设计细节](docs/DETAIL.md) · [Release](https://github.com/MokoKing666/dsh-davinci-qing/releases)**

@@ -15,7 +15,7 @@ setup(
     description="CLI-Anything harness for DaVinci Resolve Studio (companion to dsh-davinci-qing).",
     long_description=README,
     long_description_content_type="text/markdown",
-    license="MIT",
+    license="LicenseRef-MITNC-1.0",
     python_requires=">=3.10",
     packages=find_namespace_packages(include=["cli_anything.*"]),
     include_package_data=True,
@@ -36,7 +36,7 @@ setup(
         "Development Status :: 4 - Beta",
         "Environment :: Console",
         "Intended Audience :: Developers",
-        "License :: OSI Approved :: MIT License",
+        "License :: Other/Proprietary License",
         "Programming Language :: Python :: 3",
     ],
 )
