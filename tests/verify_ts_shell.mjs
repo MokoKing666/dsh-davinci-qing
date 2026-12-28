@@ -128,4 +128,4 @@ for (const dispose of effects) {
 await new Promise((r) => setTimeout(r, 800));
 assert.equal(registered.size, 0);
 
-console.log('\n✅ Cordis TS 壳 v2.1.0 验证通过（含 DSH 0.3.x ImageBlock / skills / systemPrompt / Color Node Lab）');
+console.log('\n✅ Cordis TS 壳 v2.1.1 验证通过（含 DSH 0.3.x / 0.4.0-rc ImageBlock / skills / systemPrompt / Color Node Lab）');

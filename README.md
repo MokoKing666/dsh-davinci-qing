@@ -7,8 +7,8 @@
 **让青青住进你的 dsh。**
 
 <p>
-  <a href="https://github.com/MokoKing666/dsh-davinci-qing/releases/tag/v2.1.0"><img src="https://img.shields.io/badge/release-v2.1.0-0ea5e9?style=flat-square" alt="Release v2.1.0" /></a>
-  <img src="https://img.shields.io/badge/DSH-0.2.1%E2%80%930.3.0--rc.4-22c55e?style=flat-square" alt="DSH compatibility" />
+  <a href="https://github.com/MokoKing666/dsh-davinci-qing/releases/tag/v2.1.1"><img src="https://img.shields.io/badge/release-v2.1.1-0ea5e9?style=flat-square" alt="Release v2.1.1" /></a>
+  <img src="https://img.shields.io/badge/DSH-0.2.1%E2%80%930.4.0--rc.1-22c55e?style=flat-square" alt="DSH compatibility" />
   <img src="https://img.shields.io/badge/DaVinci%20Resolve-Studio%2021.2.2-f97316?style=flat-square" alt="DaVinci Resolve Studio 21.2.2" />
   <img src="https://img.shields.io/badge/tools-76%20(Tri--Mode%20%2B%20Node%20Lab)-6366f1?style=flat-square" alt="76 Tools" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MITNC--1.0-64748b?style=flat-square" alt="MITNC-1.0 License" /></a>
@@ -30,7 +30,7 @@
 
 所以我们一直在问自己一个问题：哪怕 Blackmagic 官方在 `21.2.2.9` 里依然没开放 `AddSerialNode`——**我们能不能把今天技术上所有能做到的路，全都做出来，把选择权老老实实交到创作者手里？**
 
-这就是 **`dsh-davinci-qing` v2.1.0**。
+这就是 **`dsh-davinci-qing` v2.1.1**。
 
 ---
 
@@ -66,7 +66,7 @@
 ## 三模架构：76 个工具，各司其职
 
 ```text
-DeepSeek Harness (DSH 0.2.1-rc.2 – 0.3.0-rc.4)
+DeepSeek Harness (DSH 0.2.1-rc.2 – 0.4.0-rc.1)
    │  tools (76) + skills (davinci-qing) + systemPrompt (interpolate: false) + ImageBlock
    ▼
 dist/index.js  (Cordis TS 壳：只做转发、原生图像内联与安全降级)
@@ -92,7 +92,7 @@ lib/resolve_bridge.py  (常驻 Python 桥：单源 Schema，DSH 严格子集 0 �
 | 验证项目 | 环境 / 方式 | 实测结果 |
 | --- | --- | --- |
 | **官方 MCP 21.2.2.9 对齐（`check:official`）** | 本机真实 `ResolveMCP.exe --dump-tools` | **19 / 19** 官方能力完全一致，0 差异（含 `get_docs` 与 `describe_timeline`） |
-| **实时 DSH `0.3.0-rc.4` + Cordis `4.2.1` 启动** | 独立目录安装真实 `@deepseek-ai/dsh-tools@0.3.0-rc.4` 与 `dsh-system-prompt@0.3.0-rc.4` | **76 / 76 工具通过注册与校验**，`SystemPrompt.assemble()` 真实渲染 `Color Node Lab` 路由提示（`interpolate: false`），dispose 后归零 `76 → 0` |
+| **实时 DSH `0.4.0-rc.1` + Cordis `4.3.0` 启动** | 独立目录安装真实 `@deepseek-ai/dsh-tools@0.4.0-rc.1`、`dsh-system-prompt@0.4.0-rc.1` 与 `dsh-skill@0.4.0-rc.1` | **76 / 76 工具通过注册与校验**，`SystemPrompt.assemble()` 真实渲染 `Color Node Lab` 路由提示（`interpolate: false`），`SkillRegistry` 注册 `davinci-qing`，dispose 后归零 `76 → 0` |
 | **Schema 严格子集（`check:spec` / `check:schema`）** | 自动化扫描全量注册定义 | **76 个工具 · 0 违规**，`presentCall({})` 全过，22 项包规范检查全过 |
 | **Color Node Lab A+B+C 单元测试** | `python -m unittest tests/test_color_node_lab.py -v` | **5 / 5 通过**（DRX 骨架库/XML 安全补丁拒碰二进制、`SetCDL`/`GetCDL` 往返、6 套 DCTL 原型与 `tweak` 热更新、GUI 宏 `confirm_gui` 门禁、`CompoundClip`/项目库/远程渲染） |
 | **全工具冒烟 / 降级 / 壳层 / 完整性审查** | `QING_DAVINCI_FAKE=1` 模拟器 + Node.js | `test:smoke` **94 用例 0 崩溃**、`test:degrade` 通过、`test:shell` 含 `ImageBlock` 通过、`audit_features.py` **28 个 Python 文件 0 占位符/孤岛** |
@@ -104,7 +104,7 @@ lib/resolve_bridge.py  (常驻 Python 桥：单源 Schema，DSH 严格子集 0 �
 
 - **Resolve 没有 Ctrl+Z 撤销栈**：批量删改与调色覆盖默认自动 `SaveProject()` + `[Backup_HHMMSS]_原时间线名` 检查点备份，Pre-flight 预检拦截越界/锁定/缺失文件，覆盖前回读旧值，并记录至 `~/.dsh-davinci-qing/audit.jsonl`。
 - **GUI 热键宏（C 路线）默认受双锁保护**：必须显式传 `confirm_gui=true`，且发键前强制校验前台窗口是 `DaVinci Resolve`（可在配置里将 `enableGuiAutomation` 设为 `false` 彻底关闭）。
-- **自动化验证口径**：以上测试跑在 `QING_DAVINCI_FAKE=1` 模拟器、真实 `ResolveMCP.exe 21.2.2.9 --dump-tools`、真实 `ffmpeg`/`ffprobe` 及真实 `DSH 0.3.0-rc.4` npm 包上；**本轮未在运行中的 DaVinci Resolve GUI 真实工程上做端到端写入与真实发键测试**（全局 Python 未装 `pytest`，新增测试与 CLI 测试均用标准库 `unittest` 全量跑通）。
+- **自动化验证口径**：以上测试跑在 `QING_DAVINCI_FAKE=1` 模拟器、真实 `ResolveMCP.exe 21.2.2.9 --dump-tools`、真实 `ffmpeg`/`ffprobe` 及真实 `DSH 0.4.0-rc.1` / `Cordis 4.3.0` npm 包上；**本轮未在运行中的 DaVinci Resolve GUI 真实工程上做端到端写入与真实发键测试**（全局 Python 未装 `pytest`，新增测试与 CLI 测试均用标准库 `unittest` 全量跑通）。
 - **截图不是示波器**：导出帧的 8-bit 像素统计与 MAE/RMSE/PSNR 仅供方向性参考，**不是广播级 IRE 或 10-bit 码值**。
 - **官方 API 边界仍在**：`qing_official_run_script` / `run_script_unsafe` 会绕过检查点；模拟器模式自动禁用官方 MCP；`Graph` 依然没有原生 `AddSerialNode` / Qualifier / Power Window / Fusion 自动连线接口。
 

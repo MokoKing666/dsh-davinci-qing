@@ -5,7 +5,7 @@
  * 校验：
  * 1. `cordis.yml` 与 `cordis.patch.yml` 完全一致；
  * 2. `locale/*.json` 与 `locale/*.yml` 键集合一致；
- * 3. `package.json` 与 `docs/index.json` 符合 DSH 规范（prerelease SemVer 兼容 0.2.2-rc.5 与 0.3.0-rc.4、排除 0.4.0-rc.1）；
+ * 3. `package.json` 与 `docs/index.json` 符合 DSH 规范（prerelease SemVer 兼容 0.2.2-rc.5、0.3.0-rc.5 与 0.4.0-rc.1，排除 0.5.0-rc.1）；
  * 4. `dist/index.js` 注册的全部工具满足 DSH 严格 JSON Schema 子集、`presentCall({})` 安全、`systemPrompt.section` 设 `interpolate: false`；
  * 5. `SKILL.md` frontmatter name 符合 kebab-case 规范。
  */
@@ -221,9 +221,10 @@ const checks = [
   ['type 为 module', pkg.type === 'module'],
   ['engines.node 已声明', typeof pkg.engines?.node === 'string'],
   ['engines.dsh 兼容 0.2.2-rc.5', satisfiesPrereleaseRange('0.2.2-rc.5', pkg.engines?.dsh)],
-  ['engines.dsh 兼容 0.3.0-rc.4', satisfiesPrereleaseRange('0.3.0-rc.4', pkg.engines?.dsh)],
-  ['engines.dsh 排除 0.4.0-rc.1', !satisfiesPrereleaseRange('0.4.0-rc.1', pkg.engines?.dsh)],
-  ['peerDependencies dsh-tools 兼容 0.3.0-rc.4', satisfiesPrereleaseRange('0.3.0-rc.4', pkg.peerDependencies?.['@deepseek-ai/dsh-tools'])],
+  ['engines.dsh 兼容 0.3.0-rc.5', satisfiesPrereleaseRange('0.3.0-rc.5', pkg.engines?.dsh)],
+  ['engines.dsh 兼容 0.4.0-rc.1', satisfiesPrereleaseRange('0.4.0-rc.1', pkg.engines?.dsh)],
+  ['engines.dsh 排除 0.5.0-rc.1', !satisfiesPrereleaseRange('0.5.0-rc.1', pkg.engines?.dsh)],
+  ['peerDependencies dsh-tools 兼容 0.4.0-rc.1', satisfiesPrereleaseRange('0.4.0-rc.1', pkg.peerDependencies?.['@deepseek-ai/dsh-tools'])],
   ['docs/index.json 最新版本与 package.json 一致', latestEntry?.version === pkg.version],
   ['docs/index.json engines.dsh 与 package.json 一致', latestEntry?.engines?.dsh === pkg.engines?.dsh],
 ];
@@ -374,7 +375,7 @@ console.log(`package 检查     : ${checks.length} 项`);
 console.log('-'.repeat(56));
 
 if (failures.length === 0) {
-  console.log('✅ 全部一致，符合 DSH 0.2.x / 0.3.x 插件规范与严格 Schema 子集');
+  console.log('✅ 全部一致，符合 DSH 0.2.x / 0.3.x / 0.4.x 插件规范与严格 Schema 子集');
   process.exit(0);
 }
 console.error(`❌ 发现 ${failures.length} 处不一致：`);

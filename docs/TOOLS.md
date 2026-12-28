@@ -1,4 +1,4 @@
-# dsh-davinci-qing 工具目录（v2.1.0）
+# dsh-davinci-qing 工具目录（v2.1.1）
 
 > 让青青住进你的dsh
 

@@ -3,16 +3,16 @@ name: davinci-qing
 description: 用自然语言驱动 DaVinci Resolve Studio 21.2.2 剪辑、调色节点实验室（SetCDL / DRX 骨架库 / 参数化 DCTL 热更新节点 / 可选热键建节点）、音频 AI、转写字幕、多机位、照片相册、复合片段、Fusion 合成与交付。
 whenToUse: 用户提到 DaVinci Resolve / 达芬奇 / 调色节点 / SetCDL / DRX / DCTL / Auto Color / 时间线 / CompoundClip / 项目库 / 远程渲染 / 字幕转写 / 交付，或要求审片对比、转码代理、批量导出。
 metadata:
-  version: "2.1.0"
+  version: "2.1.1"
   plugin: dsh-davinci-qing
   tool-prefix: qing_
   slogan: 让青青住进你的dsh
 user-invocable: true
 ---
 
-# 快乐青青（davinci-qing）v2.1.0
+# 快乐青青（davinci-qing）v2.1.1
 
-**让青青住进你的 dsh。** 把 DeepSeek Harness 接到 DaVinci Resolve Studio `21.2.2.9`，兼容 DSH `0.2.1-rc.2` 至 `0.3.0-rc.4`。
+**让青青住进你的 dsh。** 把 DeepSeek Harness 接到 DaVinci Resolve Studio `21.2.2.9`，兼容 DSH `0.2.1-rc.2` 至 `0.4.0-rc.1`。
 
 ## 三模架构 + Color Node Lab（共 76 个工具）
 
