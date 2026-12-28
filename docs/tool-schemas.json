@@ -1,6 +1,6 @@
 {
   "server": "dsh-davinci-qing",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "slogan": "让青青住进你的dsh",
   "generated_by": "export_schema.py",
   "tool_count": 76,

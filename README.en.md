@@ -5,7 +5,7 @@
 # Happy Qingqing · `dsh-davinci-qing`
 
 <p>
-  <a href="https://github.com/MokoKing666/dsh-davinci-qing/releases/tag/v2.1.1"><img src="https://img.shields.io/badge/release-v2.1.1-0ea5e9?style=flat-square" alt="Release v2.1.1" /></a>
+  <a href="https://github.com/MokoKing666/dsh-davinci-qing/releases/tag/v2.1.2"><img src="https://img.shields.io/badge/release-v2.1.2-0ea5e9?style=flat-square" alt="Release v2.1.2" /></a>
   <img src="https://img.shields.io/badge/DSH-0.2.1%E2%80%930.4.0--rc.1-22c55e?style=flat-square" alt="DSH compatibility" />
   <img src="https://img.shields.io/badge/DaVinci%20Resolve-Studio%2021.2.2-f97316?style=flat-square" alt="DaVinci Resolve Studio 21.2.2" />
   <img src="https://img.shields.io/badge/tools-76%20(Tri--Mode%20%2B%20Node%20Lab)-6366f1?style=flat-square" alt="76 Tools" />

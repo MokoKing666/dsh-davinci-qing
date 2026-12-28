@@ -528,7 +528,7 @@ export async function apply(ctx, config = {}) {
             order: 210,
             interpolate: false,
             text: [
-                'DaVinci Resolve Studio integration (`dsh-davinci-qing` v2.1.1, Resolve 21.2.2) uses strict Tri-Mode routing + Color Node Lab:',
+                'DaVinci Resolve Studio integration (`dsh-davinci-qing` v2.1.2, Resolve 21.2.2) uses strict Tri-Mode routing + Color Node Lab:',
                 '1. Official MCP (`qing_official_*`, 20 tools): prefer for `get_image`, `get_thumbnails`, `describe_grade` (with `layer`), `describe_timeline`, `get_docs` (`SKILLS.md`), DCTL/LUT files (`MCP/name.dctl` hot-reloads in nodes), and sandboxed scripts.',
                 '2. CLI-Anything (`qing_toolchain`, `qing_preview_bundle`): use for FFprobe/FFmpeg preset media ops, batch render dispatch, preview-bundle caching, pixel diffing, and reusable recipes.',
                 '3. Native Resolve Scripting API + Color Node Lab (all other `qing_*`): `qing_color_auto` (Auto Color + native `SetCDL`/`GetCDL`), `qing_color_drx_library` (Path A: DRX skeleton library + safe XML inspection/patching), `qing_color_dctl_node` (Path B: parametric live-updating DCTL shader nodes), `qing_color_gui_nodes` (Path C: opt-in hotkey node creation requiring `confirm_gui=true`), `qing_compound_project` (Resolve 21.2.1-21.2.2 CompoundClip/ProjectLibrary/RemoteRender), and cross-clip audits (`qing_color_inspect_nodes`).',

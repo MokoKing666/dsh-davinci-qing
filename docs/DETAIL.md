@@ -1,6 +1,6 @@
 ![DSH 通过 MCP 桥接驱动 DaVinci Resolve 的剪辑、调色与交付](preview.svg)
 
-# 快乐青青（v2.1.1）
+# 快乐青青（v2.1.2）
 
 **让青青住进你的 dsh** —— 三模架构 + Color Node Lab（官方 Resolve MCP `21.2.2` + CLI-Anything + 原生脚本 API）连接 DeepSeek Harness 与 DaVinci Resolve Studio（v19 / v20 / v21.2.2+），兼容 DSH `0.2.1-rc.2` 至 `0.4.0-rc.1`。
 
