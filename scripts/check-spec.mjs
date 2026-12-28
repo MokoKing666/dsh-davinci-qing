@@ -312,8 +312,14 @@ if (existsSync(join(ROOT, 'dist', 'index.js'))) {
     const mod = await import(pathToFileURL(join(ROOT, 'dist', 'index.js')).href);
     await mod.apply({
       tools: { register: (def) => { registered.push(def); return () => {}; } },
-      systemPrompt: { section: (sec) => { promptSections.push(sec); return () => {}; } },
-      get: (svc) => (svc === 'skills' ? { register: (sk) => { skillsRegistered.push(sk); return () => {}; } } : undefined),
+      get systemPrompt() {
+        throw new Error('cannot get property "systemPrompt" without inject');
+      },
+      get: (svc) => {
+        if (svc === 'systemPrompt') return { section: (sec) => { promptSections.push(sec); return () => {}; } };
+        if (svc === 'skills') return { register: (sk) => { skillsRegistered.push(sk); return () => {}; } };
+        return undefined;
+      },
       effect: (fn) => { const clean = fn(); if (typeof clean === 'function') disposers.push(clean); },
       logger: { info: () => {}, warn: () => {} },
     }, { enabled: true, env: { QING_DAVINCI_FAKE: '1' } });

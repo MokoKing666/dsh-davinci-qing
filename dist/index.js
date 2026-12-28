@@ -520,9 +520,10 @@ export async function apply(ctx, config = {}) {
             /* 可选服务异常不阻塞主插件加载 */
         }
     }
-    // 可选：注入三模路由系统提示（显式 interpolate: false 防止 DSH 0.3.x 模板扫描误伤）
-    if (typeof ctx?.systemPrompt?.section === 'function') {
-        const disposePrompt = ctx.systemPrompt.section({
+    // 可选：注入三模路由系统提示（用 ctx.get 读取未列入 inject 的可选服务，避免 Cordis 4.3.0 抛错；显式 interpolate: false 防止 DSH 0.3.x / 0.4.x 模板扫描误伤）
+    const systemPrompt = typeof ctx?.get === 'function' ? ctx.get('systemPrompt') : undefined;
+    if (typeof systemPrompt?.section === 'function') {
+        const disposePrompt = systemPrompt.section({
             name: 'dsh-davinci-qing',
             order: 210,
             interpolate: false,

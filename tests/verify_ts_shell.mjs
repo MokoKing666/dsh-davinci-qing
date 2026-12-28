@@ -37,13 +37,18 @@ const ctx = {
       return () => registered.delete(def.name);
     },
   },
-  systemPrompt: {
-    section(sec) {
-      promptSections.push(sec);
-      return () => {};
-    },
+  get systemPrompt() {
+    throw new Error('cannot get property "systemPrompt" without inject');
   },
   get(svc) {
+    if (svc === 'systemPrompt') {
+      return {
+        section(sec) {
+          promptSections.push(sec);
+          return () => {};
+        },
+      };
+    }
     if (svc === 'skills') {
       return { register: (sk) => { skillsRegistered.push(sk); return () => {}; } };
     }
