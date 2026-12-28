@@ -57,7 +57,7 @@
           "source": {
             "type": "git",
             "url": "https://github.com/MokoKing666/dsh-davinci-qing",
-            "commit": "0000000000000000000000000000000000000000"
+            "commit": "78f122fcdab063089d1f8884afe5b7109f6eff7a"
           },
           "engines": {
             "dsh": ">=0.2.1-rc.2 <0.5.0-0"
